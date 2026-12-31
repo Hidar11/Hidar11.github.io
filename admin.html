@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>الأدمن</title><link rel="stylesheet" href="style.css"></head><body>
+<header><b>لوحة الأدمن</b><a href="./">الموقع ←</a></header>
+<main>
+<h3>الدخول</h3>
+<input id="tok" type="password" placeholder="مفتاح GitHub (Fine-grained token)" autocomplete="off">
+<button id="login" class="pri">دخول</button> <span id="msg" class="mu"></span>
+<div id="panel" hidden>
+<h3>أضف مسلسل</h3>
+<input id="t" placeholder="اسم المسلسل"><input id="c" placeholder="التصنيف (دراما، كوميدي…)"><input id="p" placeholder="رابط الصورة https://"><textarea id="d" placeholder="القصة"></textarea>
+<button id="adds">إضافة المسلسل</button>
+<h3>أضف حلقة</h3>
+<select id="sel"></select><input id="et" placeholder="عنوان الحلقة"><input id="eu" placeholder="رابط يوتيوب أو mp4 (https)">
+<button id="adde">إضافة الحلقة</button>
+<h3>المحتوى</h3><div id="list"></div>
+<button id="save" class="pri">💾 حفظ ونشر</button>
+</div>
+</main>
+<script src="common.js"></script>
+<script>
+const API='https://api.github.com/repos/Hidar11/Hidar11.github.io/contents/data.json';
+let D,sha,tok;
+const say=t=>$('#msg').textContent=t;
+const gh=(o={})=>fetch(API,{cache:'no-store',...o,headers:{Authorization:'Bearer '+tok,Accept:'application/vnd.github+json'}});
+const b64=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s)));
+const unb64=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+function draw(){
+ const i=$('#sel').value;
+ $('#sel').replaceChildren(...D.series.map(s=>el('option',{value:s.id,textContent:s.title})));
+ if(D.series.some(s=>s.id==i))$('#sel').value=i;
+ $('#list').replaceChildren(...D.series.flatMap(s=>[el('div',{className:'row'},el('b',{textContent:s.title}),el('button',{textContent:'حذف',onclick:()=>{if(confirm('حذف '+s.title+'؟')){D.series=D.series.filter(x=>x!=s);draw()}}})),
+  ...s.episodes.map(e=>el('div',{className:'row'},el('span',{textContent:'— '+e.title}),el('button',{textContent:'✕',onclick:()=>{s.episodes.splice(s.episodes.indexOf(e),1);draw()}})))]));
+}
+$('#login').onclick=async()=>{
+ tok=$('#tok').value.trim();say('…');
+ try{const r=await gh();if(!r.ok)throw r.status;const j=await r.json();sha=j.sha;D=JSON.parse(unb64(j.content));$('#panel').hidden=false;draw();say('تم الدخول ✅')}
+ catch(e){say('فشل الدخول: '+e)}
+};
+$('#adds').onclick=()=>{const t=$('#t').value.trim();if(!t)return say('اكتب الاسم');
+ D.series.push({id:'s'+Date.now(),title:t,category:$('#c').value.trim()||'عام',poster:$('#p').value.trim(),story:$('#d').value.trim(),episodes:[]});
+ ['#t','#c','#p','#d'].forEach(x=>$(x).value='');draw();say('انضاف — لا تنس الحفظ')};
+$('#adde').onclick=()=>{const s=D.series.find(x=>x.id==$('#sel').value),u=$('#eu').value.trim();if(!s||!safe(u))return say('اختر مسلسل ورابط يبدأ بـ https');
+ s.episodes.push({title:$('#et').value.trim()||'الحلقة '+(s.episodes.length+1),url:u});$('#et').value=$('#eu').value='';draw();say('انضافت — لا تنس الحفظ')};
+$('#save').onclick=async()=>{say('جاري الحفظ…');
+ try{const r=await gh({method:'PUT',body:JSON.stringify({message:'Update series data',content:b64(JSON.stringify(D,null,1)),sha})});if(!r.ok)throw r.status;sha=(await r.json()).content.sha;say('تم النشر ✅ يظهر خلال دقيقة تقريباً')}
+ catch(e){say('فشل الحفظ: '+e)}
+};
+</script></body></html>
