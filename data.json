@@ -1,5 +1,55 @@
-{"series":[
-{"id":"s1","title":"ليالي المدينة","category":"دراما","poster":"","story":"مسلسل وهمي للتجربة.","episodes":[{"title":"الحلقة 1","url":""},{"title":"الحلقة 2","url":""}]},
-{"id":"s2","title":"بيت العائلة","category":"كوميدي","poster":"","story":"مسلسل وهمي للتجربة.","episodes":[{"title":"الحلقة 1","url":""}]},
-{"id":"s3","title":"الملف السري","category":"تشويق","poster":"","story":"مسلسل وهمي للتجربة.","episodes":[{"title":"الحلقة 1","url":""}]}
-]}
+{
+ "series": [
+  {
+   "id": "s1",
+   "title": "ليالي المدينة",
+   "category": "دراما",
+   "poster": "",
+   "story": "مسلسل وهمي للتجربة.",
+   "episodes": [
+    {
+     "title": "الحلقة 1",
+     "url": ""
+    },
+    {
+     "title": "الحلقة 2",
+     "url": ""
+    }
+   ]
+  },
+  {
+   "id": "s2",
+   "title": "بيت العائلة",
+   "category": "كوميدي",
+   "poster": "",
+   "story": "مسلسل وهمي للتجربة.",
+   "episodes": [
+    {
+     "title": "الحلقة 1",
+     "url": ""
+    }
+   ]
+  },
+  {
+   "id": "s3",
+   "title": "الملف السري",
+   "category": "تشويق",
+   "poster": "",
+   "story": "مسلسل وهمي للتجربة.",
+   "episodes": [
+    {
+     "title": "الحلقة 1",
+     "url": ""
+    }
+   ]
+  },
+  {
+   "id": "s1798743676994",
+   "title": "اشرف تيك 2",
+   "category": "دراما",
+   "poster": "https://hidar11.github.io/IMG_5236.jpeg",
+   "story": "",
+   "episodes": []
+  }
+ ]
+}
