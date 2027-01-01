@@ -1,57 +1,136 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مكافآت — نموذج أولي</title>
-<style>*{box-sizing:border-box}body{margin:0;background:#0f1220;color:#fff;font-family:system-ui,sans-serif}main{max-width:600px;margin:auto;padding:16px}
-input,button{font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid #333a5c;background:#1a1f36;color:#fff;width:100%;margin-bottom:8px}
-button{background:#5b5bf0;border:0;font-weight:700}.c{background:#1a1f36;border-radius:14px;padding:12px;margin-bottom:10px}.m{color:#a6accd;font-size:13px}</style></head>
-<body><div style="background:#6b4e00;padding:10px;text-align:center;font-size:13px">⚠️ نسخة تجريبية: لا تحوّل أي مبلغ. النقاط والجوائز وهمية.</div>
-<main id="m"></main>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b0d17"><title>نقاطي — اجمع واستبدل</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0d17;--sf:#151827;--sf2:#1f2337;--ln:#2a2f48;--tx:#f5f6fb;--mu:#969cb8;--ac:#7c5cff;--gd:#ffc247;--ok:#3ddc97;--no:#ff6b7a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}body{margin:0;background:var(--bg);color:var(--tx);font-family:Cairo,system-ui,sans-serif;line-height:1.6}
+main{max-width:520px;margin:auto;padding:16px 16px calc(100px + env(safe-area-inset-bottom))}
+h1,h2,h3{margin:0}h2{font-size:18px;margin:20px 0 10px}
+.demo{background:#3a2e08;color:var(--gd);font-size:12px;text-align:center;padding:6px 10px}
+input,button{font:inherit;font-size:16px;width:100%;border-radius:14px;padding:12px 14px;color:var(--tx)}
+input{background:var(--sf2);border:1px solid var(--ln);margin-bottom:10px;outline:0}input:focus{border-color:var(--ac)}
+button{border:0;cursor:pointer;font-weight:700;background:linear-gradient(135deg,#7c5cff,#5b7bff)}button:disabled{opacity:.45}
+.ghost{background:var(--sf2)}.red{background:#3a1b25;color:var(--no)}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:20px;padding:16px;margin-bottom:12px}
+.mu{color:var(--mu);font-size:13px}.row{display:flex;align-items:center;gap:12px}.grow{flex:1;min-width:0}
+.ico{width:48px;height:48px;flex:none;border-radius:14px;background:var(--sf2);display:grid;place-items:center;font-size:24px}
+.pts{color:var(--gd);font-weight:800;white-space:nowrap}
+.tag{font-size:12px;font-weight:700;padding:2px 10px;border-radius:20px;background:var(--sf2);white-space:nowrap}
+.pending{color:var(--gd)}.approved{color:var(--ok)}.rejected{color:var(--no)}
+.logo{width:72px;height:72px;margin:28px auto 8px;border-radius:22px;display:grid;place-items:center;font-size:36px;background:linear-gradient(135deg,#7c5cff,#ff7ac8)}
+.center{text-align:center}.seg{display:flex;background:var(--sf2);border-radius:16px;padding:4px;margin:18px 0 14px}.seg button{background:none;padding:8px}.seg button.on{background:var(--ac)}
+.hero{border-radius:24px;padding:20px;background:linear-gradient(135deg,#6a46f5,#3b5bdb 60%,#1f8fb8);margin-top:12px}.hero b{font-size:44px;display:block;line-height:1.2}
+.bar{height:8px;border-radius:9px;background:#ffffff33;overflow:hidden;margin:10px 0 4px}.bar i{display:block;height:100%;background:var(--gd)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid .card{margin:0;display:flex;flex-direction:column;gap:6px;text-align:center;align-items:center}.grid button{margin-top:auto}
+nav{position:fixed;bottom:0;left:0;right:0;background:#11131fee;border-top:1px solid var(--ln);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom)}
+nav button{background:none;max-width:104px;padding:8px 0;font-size:12px;color:var(--mu)}nav button span{display:block;font-size:21px}nav button.on{color:var(--ac)}
+#toast{position:fixed;top:14px;left:16px;right:16px;max-width:488px;margin:auto;background:var(--sf2);border:1px solid var(--ac);border-radius:14px;padding:10px 14px;text-align:center;z-index:9}#toast:empty{display:none}
+</style></head>
+<body><div id="demo"></div><main id="m"></main><nav id="nav" hidden></nav><div id="toast" role="status"></div>
 <script>
-const $m=document.getElementById('m');
-const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
-// نسخة تجريبية: كل البيانات محلية بهذا المتصفح
-const seed={name:null,points:0,sub:null,payment:null,tasks:[{id:1,title:'استبيان قصير',descr:'مهمة تجريبية. اكتب أي إثبات.',points:50}],rewards:[{id:1,title:'خصم من محل (تجريبي)',cost:40,subs_only:false},{id:2,title:'عرض للمشتركين (تجريبي)',cost:30,subs_only:true}],redeems:[],claims:[],pays:[]};
-let db=JSON.parse(JSON.stringify(seed));try{db=JSON.parse(localStorage.getItem('demo'))||db}catch(e){}
-const save=()=>{try{localStorage.setItem('demo',JSON.stringify(db))}catch(e){}};
-async function api(r,b={}){
- const fail=m=>{throw Error(m)},id=()=>Date.now()+Math.floor(Math.random()*1000),task=i=>db.tasks.find(t=>t.id===i);
- if(r==='login'){db.name=(b.name||'').trim()||'زائر'}
- else if(r==='logout'){db.name=null}
- else if(!db.name)fail('ادخل');
- else if(r==='state')return {me:{name:db.name,points:db.points,admin:true,sub:db.sub},tasks:db.tasks.map(t=>({...t,status:db.claims.find(c=>c.task===t.id)?.status})),rewards:db.rewards,redeems:db.redeems,payment:db.pays.at(-1)||null,queue:{claims:db.claims.filter(c=>c.status==='pending').map(c=>({id:c.id,text:task(c.task).title+' — '+c.proof})),redeems:db.redeems.filter(x=>x.status==='pending').map(x=>({id:x.id,text:x.title})),payments:db.pays.filter(x=>x.status==='pending').map(x=>({id:x.id,text:'رقم العملية: '+x.ref}))}};
- else if(r==='claim'){if(!b.proof.trim())fail('اكتب الإثبات');db.claims=db.claims.filter(c=>c.task!==b.id);db.claims.push({id:id(),task:b.id,proof:b.proof,status:'pending'})}
- else if(r==='redeem'){const x=db.rewards.find(w=>w.id===b.id);if(x.subs_only&&!db.sub)fail('هذا العرض للمشتركين');if(db.points<x.cost)fail('نقاطك لا تكفي');db.points-=x.cost;db.redeems.unshift({id:id(),title:x.title,cost:x.cost,status:'pending'})}
- else if(r==='pay'){if(!b.ref.trim())fail('اكتب رقم وهمي للتجربة');db.pays.push({id:id(),ref:b.ref,status:'pending'})}
- else if(r==='addTask'){if(!b.title||!(+b.points>0))fail('أكمل الحقول');db.tasks.push({id:id(),title:b.title,descr:b.descr,points:+b.points})}
- else if(r==='addReward'){if(!b.title||!(+b.cost>0))fail('أكمل الحقول');db.rewards.push({id:id(),title:b.title,cost:+b.cost,subs_only:b.subs_only})}
- else if(r==='review'){const list={claims:db.claims,redeems:db.redeems,payments:db.pays}[b.kind],x=list.find(i=>i.id===b.id);x.status=b.ok?'approved':'rejected';
-  if(b.kind==='claims'&&b.ok)db.points+=task(x.task).points;if(b.kind==='redeems'&&!b.ok)db.points+=x.cost;if(b.kind==='payments'&&b.ok)db.sub=new Date(Date.now()+30*864e5).toISOString().slice(0,10)}
- save();return {};
-}
-const act=async(r,b)=>{try{await api(r,b);await load()}catch(e){alert(e.message)}};
-const card=(...c)=>el('div',{className:'c'},...c),h=t=>el('h3',{textContent:t}),mu=t=>el('div',{className:'m',textContent:t});
-const btn=(t,f)=>el('button',{textContent:t,onclick:f}),inp=(ph,type='text')=>el('input',{placeholder:ph,type});
-const ST={pending:'قيد المراجعة',approved:'مقبول',rejected:'مرفوض'};
-function auth(){const n=inp('اكتب أي اسم');
- $m.replaceChildren(h('🎁 مكافآت'),n,btn('جرّب',()=>act('login',{name:n.value})))}
-async function load(){
- let s;try{s=await api('state')}catch(e){return auth()}
- const {me}=s,ref=inp('رقم عملية التحويل');
- const out=[card(h(me.name),el('b',{textContent:me.points+' نقطة'}),mu(me.sub?'مشترك لغاية '+me.sub:'حساب مجاني')),
-  card(h('الاشتراك 5,000 د.ع / 30 يوم'),mu('يفتح عروض حصرية. لا يضمن أي ربح. تجربة فقط: لا تحوّل شيئاً، اكتب رقماً وهمياً.'),ref,btn('إرسال',()=>act('pay',{ref:ref.value})),mu(s.payment?'آخر طلب: '+ST[s.payment.status]:'')),
-  h('المهام'),...s.tasks.map(t=>{const p=inp('إثبات الإنجاز');const open=!t.status||t.status==='rejected';
-   return card(el('b',{textContent:t.title+' (+'+t.points+')'}),mu(t.descr),...(open?[p,btn('إرسال',()=>act('claim',{id:t.id,proof:p.value}))]:[mu(ST[t.status])]))}),
-  h('الجوائز'),...s.rewards.map(r=>card(el('b',{textContent:r.title}),mu(r.cost+' نقطة'+(r.subs_only?' — للمشتركين':'')),btn('استبدال',()=>confirm('تأكيد؟')&&act('redeem',{id:r.id})))),
-  ...s.redeems.map(r=>mu(r.title+': '+ST[r.status]))];
- if(me.admin){
-  out.push(h('⚙️ الأدمن'));
-  for(const [kind,label] of [['claims','إثباتات'],['redeems','استبدالات'],['payments','اشتراكات']])
-   out.push(h(label),...s.queue[kind].map(x=>card(mu(x.text),btn('✅ قبول',()=>act('review',{kind,id:x.id,ok:true})),btn('❌ رفض',()=>act('review',{kind,id:x.id,ok:false})))));
-  const t=inp('عنوان المهمة'),d=inp('الوصف'),p=inp('النقاط','number'),r=inp('اسم الجائزة'),c=inp('الكلفة بالنقاط','number'),so=el('input',{type:'checkbox',style:'width:auto'});
-  out.push(card(h('مهمة جديدة'),t,d,p,btn('إضافة',()=>act('addTask',{title:t.value,descr:d.value,points:p.value}))),
-   card(h('جائزة جديدة'),r,c,el('label',{},so,' للمشتركين فقط'),btn('إضافة',()=>act('addReward',{title:r.value,cost:c.value,subs_only:so.checked}))));
+const DEMO=location.hostname.endsWith('github.io')||location.protocol==='file:';
+const TASKS=[['👋 عرّفنا بنفسك','اكتب اسمك الأول ومحافظتك.',20],['💡 اقترح ميزة','اكتب فكرة تحسّن التطبيق (سطرين على الأقل).',50],['📝 استبيان سريع','شنو أكثر جائزة تتمنى نضيفها؟ وليش؟',40],['📖 اقرأ الشروط','النقاط ليست نقوداً وتُمنح بعد المراجعة. اكتب هذه الفكرة بأسلوبك.',30],['💰 نصيحة ادخار','شارك نصيحة ادخار جربتها بنفسك.',40],['🐞 بلّغ عن خلل','وجدت خطأ بالموقع؟ صفه لنا بالتفصيل.',60],['🏪 دليل محلات','رشّح محلاً قريباً منك يستحق يكون راعياً، واذكر السبب.',70]];
+const REWARDS=[['☕ قسيمة مقهى',300,0],['📱 رصيد موبايل',600,0],['🛍️ خصم متجر',200,0],['⭐ عرض المشتركين الخاص',250,1]];
+
+// ---------- نسخة العرض: تخزين محلي داخل المتصفح ----------
+const fresh=()=>({users:{},cur:null,tasks:TASKS.map((t,i)=>({id:i+1,title:t[0],descr:t[1],points:t[2]})),rewards:REWARDS.map((r,i)=>({id:i+1,title:r[0],cost:r[1],subs_only:r[2]}))});
+let db=fresh();try{db=JSON.parse(localStorage.getItem('nq1'))||db}catch(e){}
+const sha=async s=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+async function local(r,b){
+ const fail=m=>{throw Error(m)},nid=()=>Date.now()+Math.floor(Math.random()*1000);
+ if(r==='register'||r==='login'){
+  const name=(b.name||'').trim(),key='u:'+name,h=await sha(name+':'+b.pass);
+  if(!name)fail('اكتب اسم المستخدم');
+  if(r==='register'){if(b.pass.length<8)fail('كلمة السر 8 أحرف على الأقل');if(db.users[key])fail('الاسم مستخدم');db.users[key]={name,h,points:0,sub:null,claims:[],redeems:[],pays:[]}}
+  else if(db.users[key]?.h!==h)fail('الاسم أو كلمة السر خطأ');
+  db.cur=key;
+ }else if(r==='logout')db.cur=null;
+ else{
+  const u=db.users[db.cur];if(!u)fail('سجّل دخولك');
+  const task=i=>db.tasks.find(t=>t.id===i),wait=x=>x.status==='pending';
+  if(r==='state')return {me:{name:u.name,points:u.points,admin:true,sub:u.sub},tasks:db.tasks.map(t=>({...t,status:u.claims.find(c=>c.task===t.id)?.status})),rewards:db.rewards,redeems:u.redeems,payment:u.pays.at(-1)||null,
+   queue:{claims:u.claims.filter(c=>wait(c)&&task(c.task)).map(c=>({id:c.id,text:task(c.task).title+' — '+c.proof})),redeems:u.redeems.filter(wait).map(x=>({id:x.id,text:x.title})),payments:u.pays.filter(wait).map(x=>({id:x.id,text:'رقم العملية: '+x.ref}))}};
+  if(r==='claim'){if(!b.proof.trim())fail('اكتب الإثبات أولاً');u.claims=u.claims.filter(c=>c.task!==b.id);u.claims.push({id:nid(),task:b.id,proof:b.proof,status:'pending'})}
+  if(r==='redeem'){const w=db.rewards.find(x=>x.id===b.id);if(w.subs_only&&!u.sub)fail('هذا العرض للمشتركين');if(u.points<w.cost)fail('نقاطك لا تكفي');u.points-=w.cost;u.redeems.unshift({id:nid(),title:w.title,cost:w.cost,status:'pending'})}
+  if(r==='pay'){if(!b.ref.trim())fail('اكتب رقماً للتجربة');u.pays.push({id:nid(),ref:b.ref,status:'pending'})}
+  if(r==='addTask'){if(!b.title.trim()||!b.descr.trim()||!(+b.points>0))fail('أكمل الحقول');db.tasks.push({id:nid(),title:b.title,descr:b.descr,points:+b.points})}
+  if(r==='addReward'){if(!b.title.trim()||!(+b.cost>0))fail('أكمل الحقول');db.rewards.push({id:nid(),title:b.title,cost:+b.cost,subs_only:b.subs_only?1:0})}
+  if(r==='delTask')db.tasks=db.tasks.filter(t=>t.id!==b.id);
+  if(r==='delReward')db.rewards=db.rewards.filter(t=>t.id!==b.id);
+  if(r==='review'){const x={claims:u.claims,redeems:u.redeems,payments:u.pays}[b.kind].find(i=>i.id===b.id);x.status=b.ok?'approved':'rejected';
+   if(b.kind==='claims'&&b.ok)u.points+=task(x.task).points;if(b.kind==='redeems'&&!b.ok)u.points+=x.cost;if(b.kind==='payments'&&b.ok)u.sub=new Date(Date.now()+30*864e5).toISOString().slice(0,10)}
  }
- out.push(btn('خروج',()=>act('logout')));
- $m.replaceChildren(...out);
+ try{localStorage.setItem('nq1',JSON.stringify(db))}catch(e){}
+ return {};
 }
+async function remote(r,b){const x=await fetch('/api/'+r,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await x.json();if(!x.ok)throw Error(j.error);return j}
+const api=(r,b={})=>DEMO?local(r,b):remote(r,b);
+
+// ---------- الواجهة ----------
+const $=s=>document.querySelector(s),$m=$('#m'),$nav=$('#nav');
+const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
+const div=(c,...k)=>el('div',{className:c},...k),mu=t=>div('mu',t),h2=t=>el('h2',{textContent:t});
+const btn=(t,f,c='')=>el('button',{textContent:t,className:c,onclick:f}),inp=(ph,type='text')=>el('input',{placeholder:ph,type});
+const ST={pending:'قيد المراجعة',approved:'مقبول',rejected:'مرفوض'},tag=s=>el('span',{className:'tag '+s,textContent:ST[s]});
+const split=t=>{const i=t.indexOf(' ');return i>0&&/\p{Extended_Pictographic}/u.test(t.slice(0,i))?[t.slice(0,i),t.slice(i+1)]:['🎯',t]};
+let S,tab='home',mode='register',timer;
+const toast=t=>{$('#toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2800)};
+const act=async(r,b,ok)=>{try{await api(r,b);if(ok)toast(ok);await load()}catch(e){toast(e.message)}};
+function auth(){
+ $nav.hidden=true;const reg=mode==='register';
+ const n=inp('اسم المستخدم'),p=inp('كلمة السر (8 أحرف على الأقل)','password'),p2=inp('أعد كلمة السر','password');
+ const go=()=>{if(reg&&p.value!==p2.value)return toast('كلمتا السر غير متطابقتين');act(mode,{name:n.value,pass:p.value},reg?'أهلاً بك 🎉':'')};
+ const seg=(m,t)=>btn(t,()=>{mode=m;auth()},mode===m?'on':'');
+ $m.replaceChildren(div('center',div('logo','🎁'),el('h1',{textContent:'نقاطي'}),mu('أنجز مهام، اجمع نقاط، واستبدلها بجوائز')),
+  div('seg',seg('register','حساب جديد'),seg('login','تسجيل الدخول')),n,p,...(reg?[p2]:[]),btn(reg?'إنشاء الحساب':'دخول',go),
+  ...(DEMO?[div('center mu','نسخة عرض: لا تستخدم كلمة سر حقيقية')]:[]));
+}
+function taskCard(t){
+ const [ico,title]=split(t.title),open=!t.status||t.status==='rejected';
+ const proof=inp('اكتب إجابتك هنا'),box=div('',proof,btn('إرسال للمراجعة',()=>act('claim',{id:t.id,proof:proof.value},'تم الإرسال ✅')));box.hidden=true;box.style.marginTop='12px';
+ const head=div('row',div('ico',ico),div('grow',el('b',{textContent:title}),mu(t.descr)),el('span',{className:'pts',textContent:'+'+t.points}));
+ return div('card',head,...(t.status?[tag(t.status)]:[]),...(open?[Object.assign(btn(t.status?'إعادة المحاولة':'ابدأ المهمة',e=>{box.hidden=false;e.target.remove()},'ghost'),{style:'margin-top:10px'}),box]:[]));
+}
+const views={
+ home(){
+  const {me,tasks,rewards}=S,next=rewards.filter(r=>r.cost>me.points&&(!r.subs_only||me.sub)).sort((a,b)=>a.cost-b.cost)[0];
+  const hero=div('hero','أهلاً '+me.name+' 👋',el('b',{textContent:me.points}),'نقطة'+(me.sub?' • مشترك ⭐':''));
+  if(next){const i=el('i');i.style.width=Math.min(100,me.points/next.cost*100)+'%';hero.append(div('bar',i),div('',`باقي ${next.cost-me.points} نقطة للوصول إلى ${split(next.title)[1]}`))}
+  const open=tasks.filter(t=>!t.status||t.status==='rejected').slice(0,3);
+  return [hero,h2('مهام مقترحة'),...(open.length?open.map(taskCard):[mu('أنجزت كل المهام 👏')])];
+ },
+ tasks:()=>[h2('المهام'),mu('تُضاف النقاط بعد مراجعة إجابتك.'),...S.tasks.map(taskCard)],
+ store(){
+  const grid=div('grid',...S.rewards.map(r=>{const [ico,title]=split(r.title),lock=r.subs_only&&!S.me.sub;
+   const b=btn(lock?'🔒 للمشتركين':'استبدال',()=>confirm('استبدال '+title+'؟')&&act('redeem',{id:r.id},'تم الطلب ✅'));b.disabled=!!lock||S.me.points<r.cost;
+   return div('card',div('ico',ico),el('b',{textContent:title}),el('span',{className:'pts',textContent:r.cost+' نقطة'}),b)}));
+  return [h2('متجر الجوائز'),...(DEMO?[mu('الجوائز هنا أمثلة للعرض فقط.')]:[]),grid,h2('طلباتي'),...(S.redeems.length?S.redeems.map(r=>div('card row',div('grow',r.title),tag(r.status))):[mu('لا توجد طلبات بعد.')])];
+ },
+ account(){
+  const ref=inp('رقم عملية التحويل');
+  return [h2('حسابي'),div('card row',div('ico','👤'),div('grow',el('b',{textContent:S.me.name}),mu(S.me.sub?'مشترك لغاية '+S.me.sub:'حساب مجاني'))),
+   div('card',el('h3',{textContent:'⭐ الاشتراك المميز'}),el('div',{className:'pts',textContent:'5,000 د.ع / 30 يوم'}),mu('يفتح عروضاً خاصة. لا يضمن أي ربح ولا يضيف نقاطاً.'),mu(DEMO?'نسخة عرض: لا تحوّل أي مبلغ، اكتب رقماً وهمياً.':'حوّل المبلغ ثم اكتب رقم العملية للمراجعة.'),ref,btn('إرسال',()=>act('pay',{ref:ref.value},'تم الإرسال ✅')),...(S.payment?[tag(S.payment.status)]:[])),
+   btn('تسجيل الخروج',()=>{tab='home';mode='login';act('logout')},'red')];
+ },
+ admin(){
+  const out=[h2('لوحة الأدمن'),...(DEMO?[mu('في نسخة العرض تظهر للجميع لغرض التجربة.')]:[])];
+  for(const [kind,label] of [['claims','إثباتات المهام'],['redeems','طلبات الجوائز'],['payments','الاشتراكات']]){
+   const q=S.queue[kind];out.push(h2(`${label} (${q.length})`),...q.map(x=>div('card',x.text,div('row',btn('قبول',()=>act('review',{kind,id:x.id,ok:true})),btn('رفض',()=>act('review',{kind,id:x.id,ok:false}),'red')))));
+  }
+  const t=inp('عنوان المهمة'),d=inp('الوصف'),p=inp('النقاط','number'),r=inp('اسم الجائزة'),c=inp('الكلفة بالنقاط','number'),so=el('input',{type:'checkbox',style:'width:auto;margin-left:8px'});
+  const del=(kind,x)=>div('card row',div('grow',x.title),Object.assign(btn('حذف',()=>confirm('حذف '+x.title+'؟')&&act(kind,{id:x.id}),'red'),{style:'width:auto'}));
+  out.push(h2('مهمة جديدة'),t,d,p,btn('إضافة المهمة',()=>act('addTask',{title:t.value,descr:d.value,points:p.value},'انضافت ✅')),
+   h2('جائزة جديدة'),r,c,el('label',{},so,'للمشتركين فقط'),btn('إضافة الجائزة',()=>act('addReward',{title:r.value,cost:c.value,subs_only:so.checked},'انضافت ✅')),
+   h2('إدارة المهام'),...S.tasks.map(x=>del('delTask',x)),h2('إدارة الجوائز'),...S.rewards.map(x=>del('delReward',x)));
+  return out;
+ }
+};
+function draw(){
+ $nav.hidden=false;const items=[['home','🏠','الرئيسية'],['tasks','✅','المهام'],['store','🎁','المتجر'],['account','👤','حسابي'],...(S.me.admin?[['admin','⚙️','الأدمن']]:[])];
+ $nav.replaceChildren(...items.map(([k,i,t])=>el('button',{className:k===tab?'on':'',onclick:()=>{tab=k;draw();scrollTo(0,0)}},el('span',{textContent:i}),t)));
+ $m.replaceChildren(...views[tab]());
+}
+async function load(){try{S=await api('state')}catch(e){return auth()}if(tab==='admin'&&!S.me.admin)tab='home';draw()}
+if(DEMO)$('#demo').append(div('demo','⚠️ نسخة عرض — البيانات تُحفظ بهذا الجهاز فقط. لا تحوّل أي مبلغ.'));
 load();
 </script></body></html>

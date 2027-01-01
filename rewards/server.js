@@ -28,14 +28,19 @@ CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY,uid INTEGER,ref TEXT 
 const hash=(p,salt=crypto.randomBytes(16).toString('hex'))=>salt+':'+crypto.scryptSync(p,salt,32).toString('hex');
 const check=(p,h)=>crypto.timingSafeEqual(Buffer.from(hash(p,h.split(':')[0])),Buffer.from(h));
 const {ADMIN_USER,ADMIN_PASS}=process.env;
+const TASKS=[['👋 عرّفنا بنفسك','اكتب اسمك الأول ومحافظتك.',20],['💡 اقترح ميزة','اكتب فكرة تحسّن التطبيق (سطرين على الأقل).',50],['📝 استبيان سريع','شنو أكثر جائزة تتمنى نضيفها؟ وليش؟',40],['📖 اقرأ الشروط','النقاط ليست نقوداً وتُمنح بعد المراجعة. اكتب هذه الفكرة بأسلوبك.',30],['💰 نصيحة ادخار','شارك نصيحة ادخار جربتها بنفسك.',40],['🐞 بلّغ عن خلل','وجدت خطأ بالموقع؟ صفه لنا بالتفصيل.',60],['🏪 دليل محلات','رشّح محلاً قريباً منك يستحق يكون راعياً، واذكر السبب.',70]];
+const REWARDS=[['☕ قسيمة مقهى',300,0],['📱 رصيد موبايل',600,0],['🛍️ خصم متجر',200,0],['⭐ عرض المشتركين الخاص',250,1]];
 async function init(){
  for(const q of SCHEMA.split(';').map(x=>x.trim()).filter(Boolean))await run(q);
  if(ADMIN_USER&&ADMIN_PASS&&!await get('SELECT 1 AS x FROM users WHERE admin=1'))await run('INSERT INTO users(name,pass,admin) VALUES(?,?,1)',ADMIN_USER,hash(ADMIN_PASS));
+ if(!await get('SELECT 1 AS x FROM tasks'))for(const t of TASKS)await run('INSERT INTO tasks(title,descr,points) VALUES(?,?,?)',...t);
+ if(!await get('SELECT 1 AS x FROM rewards'))for(const r of REWARDS)await run('INSERT INTO rewards(title,cost,subs_only) VALUES(?,?,?)',...r);
 }
 class E extends Error{}
 const need=(c,m)=>{if(!c)throw new E(m)};
 const str=(v,max=200)=>{v=String(v??'').trim();need(v&&v.length<=max,'حقل ناقص أو طويل');return v};
 const int=v=>{v=Number(v);need(Number.isInteger(v)&&v>0&&v<1e7,'رقم غير صحيح');return v};
+const int0=v=>{v=Number(v);need(Number.isSafeInteger(v)&&v>0,'رقم غير صحيح');return v};
 const hits=new Map();setInterval(()=>hits.clear(),600000).unref();
 async function login(req,res,u){
  const t=crypto.randomBytes(24).toString('hex');
@@ -84,6 +89,8 @@ async function api(route,b,req,res){
  need(me.admin,'غير مسموح');
  if(route==='addTask'){await run('INSERT INTO tasks(title,descr,points) VALUES(?,?,?)',str(b.title),str(b.descr,500),int(b.points));return {};}
  if(route==='addReward'){await run('INSERT INTO rewards(title,cost,subs_only) VALUES(?,?,?)',str(b.title),int(b.cost),b.subs_only?1:0);return {};}
+ if(route==='delTask'){await run('DELETE FROM claims WHERE task=?',int0(b.id));await run('DELETE FROM tasks WHERE id=?',int0(b.id));return {};}
+ if(route==='delReward'){await run('DELETE FROM rewards WHERE id=?',int0(b.id));return {};}
  if(route==='review'){
   const table={claims:'claims',redeems:'redeems',payments:'payments'}[b.kind];need(table,'نوع غير معروف');
   const x=await get(`SELECT * FROM ${table} WHERE id=? AND status='pending'`,int(b.id));need(x,'تمت مراجعته');
