@@ -17,8 +17,11 @@ function migrate(db){
  if(db.v>=2)return;db.v=2;Object.assign(db.settings,{tapXp:10,tapLimit:100});
  [[5000,'2,500'],[10000,'5,000'],[20000,'10,000'],[50000,'25,000'],[100000,'50,000']].forEach(([cost,v])=>db.rewards.push({id:++db.seq,title:'💵 مكافأة '+v+' د.ع',cost,subs:false}));
 }
+// صندوق المكافآت: حصة من الإيراد المسجل ناقص المكافآت المالية المطلوبة
+const pool=db=>Math.floor(db.finance.filter(f=>f.type==='revenue').reduce((n,f)=>n+f.amount,0)*db.settings.rewardShare/100)-db.redeems.filter(r=>r.status!=='rejected').reduce((n,r)=>n+(r.money||0),0);
 async function api(db,ctx,route,b,env){
  migrate(db);
+ if(db.v<3){db.v=3;Object.assign(db.settings,{rewardShare:50,tapReward:1});db.rewards.forEach(r=>{if(r.title.startsWith('💵'))r.money=r.cost/2})}
  const id=()=>++db.seq,now=Date.now(),user=i=>db.users.find(u=>u.id===i);
  const note=(uid,text)=>{db.notes.unshift({id:id(),uid,text,at:now,read:false});let n=0;db.notes=db.notes.filter(x=>x.uid!==uid||++n<=40)};
  const log=(u,amount,reason)=>{db.ledger.unshift({id:id(),uid:u.id,amount,reason,at:now});note(u.id,(amount>0?'+':'')+amount+' نقطة — '+reason)};
@@ -58,7 +61,7 @@ async function api(db,ctx,route,b,env){
  if(route==='state'){
   const mine=a=>a.filter(x=>x.uid===me.id),sum=a=>a.reduce((n,x)=>n+x,0),people=db.users.filter(u=>u.role==='user');
   const week=u=>sum(db.ledger.filter(l=>l.uid===u.id&&l.amount>0&&l.at>now-7*864e5&&!l.reason.startsWith('إرجاع')).map(l=>l.amount));
-  const out={me:{xp:me.xp||0,taps:me.tapDay===day()?me.taps:0,name:me.name,role:me.role,admin,staff,points:me.points,earned:me.earned,streak:me.lastDay>=day(now-864e5)?me.streak:0,claimedToday:me.lastDay===day(),sub:sub?day(me.sub):null,code:'NQ'+me.id,frozen:me.frozen,invited:db.users.filter(u=>u.refBy===me.id).length,today:today()},
+  const out={pool:Math.max(0,pool(db)),me:{xp:me.xp||0,taps:me.tapDay===day()?me.taps:0,name:me.name,role:me.role,admin,staff,points:me.points,earned:me.earned,streak:me.lastDay>=day(now-864e5)?me.streak:0,claimedToday:me.lastDay===day(),sub:sub?day(me.sub):null,code:'NQ'+me.id,frozen:me.frozen,invited:db.users.filter(u=>u.refBy===me.id).length,today:today()},
    settings:db.settings,
    tasks:db.tasks.filter(t=>open(t)||mine(db.claims).some(c=>c.task===t.id)).map(t=>({id:t.id,title:t.title,descr:t.descr,points:t.points,cat:t.cat,quiz:!!t.answer,sponsor:camp(t)?user(camp(t).biz)?.name:'',status:mine(db.claims).find(c=>c.task===t.id)?.status})),
    rewards:db.rewards,redeems:mine(db.redeems),payment:mine(db.pays)[0]||null,ledger:mine(db.ledger).slice(0,100),tickets:mine(db.tickets),notes:mine(db.notes),
@@ -86,7 +89,11 @@ async function api(db,ctx,route,b,env){
   need(me.role!=='business','للمستخدمين فقط');if(me.tapDay!==day()){me.tapDay=day();me.taps=0}
   need(now-(me.lastTap||0)>=900,'على كيفك، التكبيس سريع');me.lastTap=now;
   const n=Math.min(int(b.n),20,db.settings.tapLimit-me.taps);need(n>0,'خلصت تكبيسات اليوم، ارجع باچر');
-  me.taps+=n;me.xp=(me.xp||0)+n*db.settings.tapXp;return {data:{taps:me.taps,xp:me.xp}};
+  const before=Math.floor(me.taps/10);me.taps+=n;me.xp=(me.xp||0)+n*db.settings.tapXp;
+  // كل 10 كبسات تعطي نقاط مكافآت ما دام الصندوق بيه رصيد
+  const bonus=pool(db)>0?(Math.floor(me.taps/10)-before)*db.settings.tapReward:0;
+  if(bonus){me.points+=bonus;me.earned+=bonus;db.ledger.unshift({id:id(),uid:me.id,amount:bonus,reason:'مكافأة التكبيس',at:now})}
+  return {data:{taps:me.taps,xp:me.xp,points:me.points,bonus}};
  }
  if(route==='claim'){
   need(me.role!=='business','للمستخدمين فقط');const t=db.tasks.find(x=>x.id===b.id);need(t&&open(t),'المهمة متوقفة');
@@ -97,8 +104,8 @@ async function api(db,ctx,route,b,env){
   db.claims=db.claims.filter(c=>c!==old);const c={id:id(),uid:me.id,task:t.id,title:t.title,points:t.points,proof,status:'pending',at:now};db.claims.unshift(c);
   if(t.answer){approve(c);return {data:{auto:true}}}return {data:{}};
  }
- if(route==='redeem'){const r=db.rewards.find(x=>x.id===b.id);need(r,'الجائزة غير موجودة');need(!me.frozen,'حسابك مجمّد للمراجعة، افتح تذكرة اعتراض');need(!r.subs||sub,'للمشتركين فقط');need(r.cost>=db.settings.minRedeem,'أقل من الحد الأدنى');need(me.points>=r.cost,'نقاطك لا تكفي');
-  me.points-=r.cost;db.redeems.unshift({id:id(),uid:me.id,title:r.title,cost:r.cost,status:'pending'});log(me,-r.cost,'استبدال: '+r.title);return {data:{}}}
+ if(route==='redeem'){const r=db.rewards.find(x=>x.id===b.id);need(r,'الجائزة غير موجودة');need(!me.frozen,'حسابك مجمّد للمراجعة، افتح تذكرة اعتراض');need(!r.subs||sub,'للمشتركين فقط');need(r.cost>=db.settings.minRedeem,'أقل من الحد الأدنى');need(me.points>=r.cost,'نقاطك لا تكفي');need(!r.money||pool(db)>=r.money,'صندوق المكافآت ما يكفي حالياً، نقاطك محفوظة');
+  me.points-=r.cost;db.redeems.unshift({id:id(),uid:me.id,money:r.money||0,title:r.title,cost:r.cost,status:'pending'});log(me,-r.cost,'استبدال: '+r.title);return {data:{}}}
  if(route==='pay'){need(!db.pays.some(p=>p.uid===me.id&&p.status==='pending'),'عندك طلب قيد المراجعة');const ref=str(b.ref,60);need(!db.pays.some(p=>p.ref===ref),'رقم العملية مستخدم');db.pays.unshift({id:id(),uid:me.id,ref,status:'pending'});return {data:{}}}
  if(route==='ticket'){need(db.tickets.filter(t=>t.uid===me.id&&!t.reply).length<5,'تذاكر مفتوحة كثيرة');db.tickets.unshift({id:id(),uid:me.id,type:str(b.type,40),body:str(b.body,600),reply:null});return {data:{}}}
  if(route==='read'){db.notes.forEach(n=>{if(n.uid===me.id)n.read=true});return {data:{}}}
@@ -128,9 +135,9 @@ async function api(db,ctx,route,b,env){
  else if(route==='role'){const u=target();need(u.role!=='business','حساب شركة');u.role=u.role==='staff'?'user':'staff'}
  else if(route==='addTask')db.tasks.push({id:id(),title:str(b.title,60),descr:str(b.descr),points:int(b.points),cat:str(b.cat||'سهلة',20),answer:String(b.answer||'').trim().slice(0,60),active:true});
  else if(route==='toggleTask'){const t=db.tasks.find(x=>x.id===b.id);need(t,'غير موجودة');t.active=!t.active}
- else if(route==='addReward')db.rewards.push({id:id(),title:str(b.title,60),cost:int(b.cost),subs:!!b.subs});
+ else if(route==='addReward')db.rewards.push({id:id(),title:str(b.title,60),cost:int(b.cost),subs:!!b.subs,money:b.money?int(b.money):0});
  else if(route==='delReward')db.rewards=db.rewards.filter(r=>r.id!==b.id);
- else if(route==='settings')for(const k in db.settings)db.settings[k]=int(b[k]);
+ else if(route==='settings'){for(const k in db.settings)db.settings[k]=int(b[k]);need(db.settings.rewardShare<=100,'النسبة لا تتجاوز 100')}
  else if(route==='addMoney'){need(['revenue','rewards','operating'].includes(b.type),'نوع غير معروف');db.finance.push({type:b.type,amount:int(b.amount),note:str(b.note,100),at:now})}
  else if(route==='backup')return {data:{...db,sessions:{},users:db.users.map(({pass,...u})=>u)}};
  else fail('غير موجود');

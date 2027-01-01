@@ -85,7 +85,7 @@ const LEVELS=[[0,'🥉 برونزي'],[2000,'🥈 فضي'],[10000,'🥇 ذهبي
 // التكبيسات تُجمع وتُرسل دفعة كل ثانية
 let pending=0,sending=false;
 async function flush(){if(!pending||sending)return;sending=true;const n=Math.min(pending,20);
- try{const r=await api('tap',{n});pending-=n;S.me.taps=r.taps;S.me.xp=r.xp}catch(e){pending=0;toast(e.message)}sending=false}
+ try{const r=await api('tap',{n});pending-=n;S.me.taps=r.taps;S.me.xp=r.xp;S.me.points=r.points;if(r.bonus){toast('+'+r.bonus+' نقطة مكافآت 💰');const h=$('.hero b');if(h)h.textContent=r.points.toLocaleString('en')}}catch(e){pending=0;toast(e.message)}sending=false}
 setInterval(flush,1100);
 function tapCircle(){
  const left=()=>Math.max(0,S.settings.tapLimit-S.me.taps-pending),count=mu(''),bar=el('i');
@@ -132,7 +132,8 @@ const views={
   const badges=[['🚀','أول مهمة',done>=1],['🎯','5 مهام',done>=5],['🔥','3 أيام',me.streak>=3],['🤝','أول دعوة',me.invited>=1],['💯','100 نقطة',me.earned>=100],['👑','كل المهام',tasks.length&&done===tasks.length]];
   return [btn(unread?`🔔 الإشعارات (${unread})`:'🔔 الإشعارات',()=>{go('notes');unread&&api('read').then(()=>S.notes.forEach(n=>n.read=true))},'ghost'),
    ...(me.frozen?[div('card rejected','⚠️ حسابك مجمّد للمراجعة. رصيدك محفوظ، وتقدر تعترض من الدعم.')]:[]),hero,
-   tapCircle(),mu('نقاط المستوى للعبة والترتيب ولا تتحول إلى فلوس. نقاط المكافآت من المهام والعروض.'),
+   tapCircle(),mu(S.pool>0?`كل 10 كبسات = +${S.settings.tapReward} نقطة مكافآت من دخل الرعاة`:'التكبيس حالياً للمستوى والترتيب. مكافآته تتفعل من يتوفر دعم بالصندوق.'),
+   div('card row',div('ico','🏦'),div('grow',bold('صندوق المكافآت'),mu('من دخل الإعلانات والشركات')),el('span',{className:'pts',textContent:S.pool.toLocaleString('en')+' د.ع'})),
    div('card daily row',div('ico','🔥'),div('grow',bold('المكافأة اليومية'),mu(`سلسلتك ${me.streak} يوم • 10 ← 200 نقطة`)),daily),
    stats([done,'مهمة منجزة'],[`${me.today}/${S.settings.dailyCap}`,'حد مهام اليوم'],[next?next.cost-me.points:'✓','للجائزة الجاية']),
    h2('إنجازاتك'),div('stats',...badges.map(([i,t,ok])=>div(ok?'':'off',bold(i),mu(t)))),
@@ -198,11 +199,11 @@ const views={
    out.push(h2(`👥 المستخدمين (${S.users.length})`),find,list,h2('محاولات الدخول'),...S.logins.map(l=>div('card row',div('grow',l.name,mu(date(l.at))),el('span',{className:l.ok?'approved':'rejected',textContent:l.ok?'ناجح':'فاشل'}))));
   }
   if(cur==='content'){
-   const t=inp('عنوان المهمة'),d=inp('الوصف'),p=inp('النقاط','number'),an=inp('الإجابة الصحيحة (للأسئلة فقط)'),r=inp('اسم الجائزة'),c=inp('الكلفة بالنقاط','number'),[so,soRow]=check('للمشتركين فقط');
-   const L={dailyCap:'الحد اليومي لنقاط المهام',refBonus:'نقاط الإحالة',refNeed:'مهام مطلوبة للإحالة',minRedeem:'الحد الأدنى للاستبدال',tapXp:'نقاط المستوى لكل كبسة',tapLimit:'الحد اليومي للتكبيس'},f={};for(const k in L)f[k]=inp(L[k],'number',S.settings[k]);
+   const t=inp('عنوان المهمة'),d=inp('الوصف'),p=inp('النقاط','number'),an=inp('الإجابة الصحيحة (للأسئلة فقط)'),r=inp('اسم الجائزة'),c=inp('الكلفة بالنقاط','number'),mv=inp('قيمتها بالدينار إذا مكافأة مالية (اختياري)','number'),[so,soRow]=check('للمشتركين فقط');
+   const L={dailyCap:'الحد اليومي لنقاط المهام',refBonus:'نقاط الإحالة',refNeed:'مهام مطلوبة للإحالة',minRedeem:'الحد الأدنى للاستبدال',tapXp:'نقاط المستوى لكل كبسة',tapLimit:'الحد اليومي للتكبيس',rewardShare:'نسبة الإيراد لصندوق المكافآت %',tapReward:'نقاط مكافآت لكل 10 كبسات'},f={};for(const k in L)f[k]=inp(L[k],'number',S.settings[k]);
    out.push(h2('⚙️ الإعدادات'),...Object.keys(L).flatMap(k=>[mu(L[k]),f[k]]),btn('حفظ الإعدادات',()=>act('settings',Object.fromEntries(Object.keys(L).map(k=>[k,f[k].value])),'انحفظت ✅')),
     h2('مهمة جديدة'),t,d,p,an,btn('إضافة المهمة',()=>act('addTask',{title:t.value,descr:d.value,points:p.value,answer:an.value,cat:an.value?'أسئلة':'سهلة'},'انضافت ✅')),
-    h2('جائزة جديدة'),r,c,soRow,btn('إضافة الجائزة',()=>act('addReward',{title:r.value,cost:c.value,subs:so.checked},'انضافت ✅')),
+    h2('جائزة جديدة'),r,c,mv,soRow,btn('إضافة الجائزة',()=>act('addReward',{title:r.value,cost:c.value,money:mv.value,subs:so.checked},'انضافت ✅')),
     h2('المهام'),...S.allTasks.map(x=>div('card row',div('grow',x.title,mu(x.points+' نقطة')),Object.assign(btn(x.active?'إيقاف':'تشغيل',()=>act('toggleTask',{id:x.id}),x.active?'red':''),{style:'width:auto'}))),
     h2('الجوائز'),...S.rewards.map(x=>div('card row',div('grow',x.title),Object.assign(btn('حذف',()=>confirm('حذف؟')&&act('delReward',{id:x.id}),'red'),{style:'width:auto'}))));
   }
@@ -210,7 +211,7 @@ const views={
    const s=S.stats,m=S.money,type=sel([['revenue','إيراد'],['rewards','كلفة مكافأة'],['operating','كلفة تشغيل']]),am=inp('المبلغ','number'),nt=inp('الوصف (اسم الحملة…)');
    const backup=async()=>{const d=await api('backup');const x=el('a',{href:URL.createObjectURL(new Blob([JSON.stringify(d)],{type:'application/json'})),download:'backup.json'});x.click()};
    out.push(stats([s.users,'المستخدمين'],[s.active,'نشطين (7 أيام)'],[s.biz,'الشركات']),stats([s.granted,'نقاط ممنوحة'],[s.redeemed,'نقاط مستبدلة']),h2('💵 المالية (د.ع)'),
-    stats([m.revenue,'الإيراد'],[m.rewards,'كلفة المكافآت'],[m.operating,'التشغيل']),stats([m.revenue-m.rewards-m.operating,'صافي الإيراد']),type,am,nt,btn('تسجيل العملية',()=>act('addMoney',{type:type.value,amount:am.value,note:nt.value},'انسجلت ✅')),
+    stats([m.revenue,'الإيراد'],[m.rewards,'كلفة المكافآت'],[m.operating,'التشغيل']),stats([m.revenue-m.rewards-m.operating,'صافي الإيراد'],[S.pool,'المتوفر بالصندوق']),type,am,nt,btn('تسجيل العملية',()=>act('addMoney',{type:type.value,amount:am.value,note:nt.value},'انسجلت ✅')),
     h2('نسخة احتياطية'),btn('تنزيل نسخة',backup,'ghost'));
   }
   return out;
