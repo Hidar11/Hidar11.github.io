@@ -124,6 +124,10 @@ async function api(db,ctx,route,b,env){
  }
  need(admin,'غير مسموح');
  const target=()=>{const u=user(b.id);need(u&&u.role!=='admin'&&u!==me,'غير مسموح');return u};
+ if(route==='grant'){
+  const u=user(b.id),n=Number(b.amount);need(u&&u.role!=='business','المستخدم غير موجود');need(Number.isInteger(n)&&n&&Math.abs(n)<=1e6,'عدد النقاط غير صحيح');need(u.points+n>=0,'رصيده ما يكفي للخصم');
+  u.points+=n;log(u,n,'من الإدارة: '+str(b.reason,100));return {data:{}};
+ }
  if(route==='freeze'){const u=target();u.frozen=!u.frozen;if(!u.frozen)u.flags=[];note(u.id,u.frozen?'تجمّد حسابك للمراجعة':'انفك تجميد حسابك')}
  else if(route==='role'){const u=target();need(u.role!=='business','حساب شركة');u.role=u.role==='staff'?'user':'staff'}
  else if(route==='addTask')db.tasks.push({id:id(),title:str(b.title,60),descr:str(b.descr),points:int(b.points),cat:str(b.cat||'سهلة',20),answer:String(b.answer||'').trim().slice(0,60),active:true});
