@@ -178,8 +178,9 @@ const views={
   }
   if(cur==='users'){
    const list=div(''),find=inp('ابحث عن مستخدم…');
-   const give=u=>{if(u.role==='business')return [];const n=inp('عدد النقاط (بالسالب للخصم)','number'),why=inp('السبب');
-    return [fold('➕ إضافة نقاط',n,why,btn('تنفيذ',()=>confirm(`${n.value} نقطة إلى ${u.name}؟`)&&act('grant',{id:u.id,amount:n.value,reason:why.value},'تم ✅')))]};
+   const give=u=>{if(u.role==='business')return [];const n=inp('عدد النقاط','number');n.inputMode='numeric';n.min=1;
+    const send=sign=>{const v=Math.abs(Math.trunc(+n.value));if(!v)return toast('اكتب عدد النقاط');act('grant',{id:u.id,amount:sign*v,reason:sign>0?'إضافة':'خصم'},sign>0?`انضافت ${v} نقطة ✅`:`انخصمت ${v} نقطة ✅`)};
+    return [n,div('row',btn('➕ إضافة',()=>send(1)),btn('➖ خصم',()=>send(-1),'red'))]};
    const row=u=>{const acts=u.role==='admin'||u.name===S.me.name?[]:[div('row',btn(u.frozen?'فك التجميد':'تجميد',()=>act('freeze',{id:u.id}),'red'),...(u.role==='business'?[]:[btn(u.role==='staff'?'إلغاء الموظف':'تعيين موظف',()=>act('role',{id:u.id}),'ghost')]))];
     return div('card',div('row',div('ico',u.role==='business'?'🏬':'👤'),div('grow',bold(u.name),mu('آخر دخول: '+date(u.lastLogin)),mu('سجّل: '+date(u.created))),el('span',{className:'pts',textContent:u.points})),...(u.frozen?[div('rejected','مجمّد')]:[]),...(u.flags.length?[div('pending','⚠️ '+u.flags.join('، '))]:[]),...give(u),...acts)};
    const show=()=>list.replaceChildren(...S.users.filter(u=>u.name.includes(find.value.trim())).map(row));find.oninput=show;show();
