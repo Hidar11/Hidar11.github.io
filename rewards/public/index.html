@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b0d17"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="نقاطي"><title>نقاطي — اجمع واستبدل</title>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b0d17"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="كبس واربح"><title>كبس واربح</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0b0d17;--sf:#151827;--sf2:#1f2337;--ln:#2a2f48;--tx:#f5f6fb;--mu:#969cb8;--ac:#7c5cff;--gd:#ffc247;--ok:#3ddc97;--no:#ff6b7a}
@@ -35,6 +35,16 @@ button{transition:transform .12s,opacity .2s}button:active{transform:scale(.97)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 select,textarea{font:inherit;font-size:16px;width:100%;border-radius:14px;padding:12px 14px;background:var(--sf2);color:var(--tx);border:1px solid var(--ln);margin-bottom:10px}summary{cursor:pointer;font-weight:700}
 nav[hidden]{display:none}
+:root{--bg:#0c0a24;--sf:#15123a;--sf2:#221d52;--ln:#3a2f7a;--ac:#f7b528;--gd:#ffc93c}
+button{background:linear-gradient(180deg,#ffd45a,#f3a712);color:#1d1200}.ghost{background:var(--sf2);color:var(--tx)}.red{background:#4a1830;color:var(--no)}
+.seg button{color:var(--tx)}.seg button.on{color:#1d1200}nav button{background:none;color:var(--mu)}nav button.on{color:var(--ac)}
+.hero{background:linear-gradient(135deg,#5b21b6,#3b1578 55%,#1e1260);border:1px solid #8b5cf6;box-shadow:0 10px 30px #7c3aed55}
+.logo{background:linear-gradient(135deg,#ffd45a,#f08c00)}
+.tapwrap{display:grid;place-items:center;padding:22px 0 8px}
+.tap{width:236px;height:236px;border-radius:50%;border:8px solid #ffe08a;background:radial-gradient(circle at 50% 35%,#ffc233,#f08300);color:#231400;font-size:26px;font-weight:800;line-height:1.5;box-shadow:0 0 30px #ffb300,0 0 80px #ff8c0088;user-select:none;touch-action:manipulation;animation:glow 1.8s ease-in-out infinite}
+.tap span{display:block;font-size:44px}.tap small{display:block;font-size:13px}.tap:active{transform:scale(.93)}
+@keyframes glow{50%{box-shadow:0 0 46px #ffd000,0 0 120px #ff8c00aa}}
+.plus{position:fixed;pointer-events:none;color:var(--gd);font-weight:800;font-size:22px;z-index:10;animation:float .8s ease-out forwards}@keyframes float{to{transform:translateY(-90px);opacity:0}}
 </style></head>
 <body><div id="demo"></div><main id="m"></main><nav id="nav" hidden></nav><div id="toast" role="status"></div>
 <script src="rewards/public/core.js"></script>
@@ -71,7 +81,20 @@ const date=v=>v?new Date(v).toLocaleString('ar-IQ',{dateStyle:'medium',timeStyle
 const split=t=>{const i=t.indexOf(' ');return i>0&&/\p{Extended_Pictographic}/u.test(t.slice(0,i))?[t.slice(0,i),t.slice(i+1)]:['🎯',t]};
 const stats=(...a)=>div('stats',...a.map(([v,t])=>div('',bold(v),mu(t))));
 const chips=(items,cur,set)=>div('chips',...items.map(([k,t])=>btn(t,()=>{set(k);draw()},k===cur?'':'ghost')));
-const LEVELS=[[0,'🥉 Bronze'],[200,'🥈 Silver'],[600,'🥇 Gold'],[1500,'💎 Platinum']];
+const LEVELS=[[0,'🥉 برونزي'],[2000,'🥈 فضي'],[10000,'🥇 ذهبي'],[30000,'💎 بلاتيني']];
+// التكبيسات تُجمع وتُرسل دفعة كل ثانية
+let pending=0,sending=false;
+async function flush(){if(!pending||sending)return;sending=true;const n=Math.min(pending,20);
+ try{const r=await api('tap',{n});pending-=n;S.me.taps=r.taps;S.me.xp=r.xp}catch(e){pending=0;toast(e.message)}sending=false}
+setInterval(flush,1100);
+function tapCircle(){
+ const left=()=>Math.max(0,S.settings.tapLimit-S.me.taps-pending),count=mu(''),bar=el('i');
+ const paint=()=>{count.textContent=`تكبيسات اليوم: ${S.settings.tapLimit-left()} / ${S.settings.tapLimit}`;bar.style.width=(1-left()/S.settings.tapLimit)*100+'%'};
+ const b=el('button',{className:'tap'},el('span',{textContent:'👆'}),'اكبس هنا',el('small',{textContent:`كل كبسة +${S.settings.tapXp} نقاط مستوى`}));
+ b.onpointerdown=e=>{if(!left())return toast('خلصت تكبيسات اليوم، ارجع باچر');pending++;paint();navigator.vibrate?.(15);
+  const p=el('div',{className:'plus',textContent:'+'+S.settings.tapXp});p.style.left=e.clientX-14+'px';p.style.top=e.clientY-30+'px';document.body.append(p);setTimeout(()=>p.remove(),800)};
+ paint();return div('tapwrap',b,count,div('bar',bar));
+}
 let S,tab='home',mode='register',timer,filter='الكل',board='all',panel='queue';
 const go=t=>{tab=t;draw();scrollTo(0,0)};
 const toast=t=>{$('#toast').textContent=t;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2800)};
@@ -84,7 +107,7 @@ function auth(){
  const n=inp('اسم المستخدم أو رقم الهاتف أو البريد'),p=inp('كلمة السر (8 أحرف على الأقل)','password'),p2=inp('أعد كلمة السر','password'),ref=inp('رمز الإحالة (اختياري)'),[biz,bizRow]=check('حساب شركة / متجر'),[terms,termsRow]=check('أوافق على الشروط وسياسة الخصوصية');
  const submit=()=>{if(reg&&p.value!==p2.value)return toast('كلمتا السر غير متطابقتين');if(reg&&!terms.checked)return toast('وافق على الشروط أولاً');act(mode,{name:n.value,pass:p.value,ref:ref.value,business:biz.checked},reg?'أهلاً بك 🎉':'')};
  const seg=(m,t)=>btn(t,()=>{mode=m;auth()},mode===m?'on':'');
- $m.replaceChildren(div('center',div('logo','🎁'),el('h1',{textContent:'نقاطي'}),mu('أنجز مهام، اجمع نقاط، واستبدلها بجوائز')),
+ $m.replaceChildren(div('center',div('logo','⭐'),el('h1',{textContent:'كبس واربح'}),mu('اكبس، أنجز المهام، واستبدل نقاط المكافآت')),
   div('seg',seg('register','حساب جديد'),seg('login','تسجيل الدخول')),n,p,...(reg?[p2,ref,bizRow,termsRow,legal()]:[]),btn(reg?'إنشاء الحساب':'دخول',submit),
   ...(DEMO?[div('center mu','نسخة عرض: لا تستخدم كلمة سر أو بيانات حقيقية')]:[]));
 }
@@ -100,16 +123,17 @@ function taskCard(t){
 const views={
  home(){
   const {me,tasks,rewards}=S,next=rewards.filter(r=>r.cost>me.points&&(!r.subs||me.sub)).sort((a,b)=>a.cost-b.cost)[0];
-  const lv=LEVELS.filter(l=>me.earned>=l[0]).length-1,nl=LEVELS[lv+1],unread=S.notes.filter(n=>!n.read).length;
-  const hero=div('hero','أهلاً '+me.name+' 👋 • '+LEVELS[lv][1],el('b',{textContent:me.points}),'نقطة'+(me.sub?' • مشترك ⭐':''));
+  const score=me.earned+me.xp,lv=LEVELS.filter(l=>score>=l[0]).length-1,nl=LEVELS[lv+1],unread=S.notes.filter(n=>!n.read).length;
+  const hero=div('hero','أهلاً '+me.name+' 👋 • '+LEVELS[lv][1],el('b',{textContent:me.points.toLocaleString('en')}),'نقطة مكافآت'+(me.sub?' • مشترك ⭐':''));
   const bar=(pct,text)=>{const i=el('i');i.style.width=Math.min(100,pct)+'%';hero.append(div('bar',i),div('',text))};
-  if(nl)bar(me.earned/nl[0]*100,`باقي ${nl[0]-me.earned} نقطة للمستوى ${nl[1]}`);
+  if(nl)bar(score/nl[0]*100,`باقي ${nl[0]-score} للمستوى ${nl[1]}`);
   const daily=btn(me.claimedToday?'تم ✓':'استلم',()=>act('daily'));daily.disabled=me.claimedToday;daily.style.width='auto';
   const done=tasks.filter(t=>t.status==='approved').length,can=tasks.filter(t=>!t.status||t.status==='rejected').slice(0,3);
   const badges=[['🚀','أول مهمة',done>=1],['🎯','5 مهام',done>=5],['🔥','3 أيام',me.streak>=3],['🤝','أول دعوة',me.invited>=1],['💯','100 نقطة',me.earned>=100],['👑','كل المهام',tasks.length&&done===tasks.length]];
   return [btn(unread?`🔔 الإشعارات (${unread})`:'🔔 الإشعارات',()=>{go('notes');unread&&api('read').then(()=>S.notes.forEach(n=>n.read=true))},'ghost'),
    ...(me.frozen?[div('card rejected','⚠️ حسابك مجمّد للمراجعة. رصيدك محفوظ، وتقدر تعترض من الدعم.')]:[]),hero,
-   div('card daily row',div('ico','🔥'),div('grow',bold('المكافأة اليومية'),mu(`سلسلتك ${me.streak} يوم`)),daily),
+   tapCircle(),mu('نقاط المستوى للعبة والترتيب ولا تتحول إلى فلوس. نقاط المكافآت من المهام والعروض.'),
+   div('card daily row',div('ico','🔥'),div('grow',bold('المكافأة اليومية'),mu(`سلسلتك ${me.streak} يوم • 10 ← 200 نقطة`)),daily),
    stats([done,'مهمة منجزة'],[`${me.today}/${S.settings.dailyCap}`,'حد مهام اليوم'],[next?next.cost-me.points:'✓','للجائزة الجاية']),
    h2('إنجازاتك'),div('stats',...badges.map(([i,t,ok])=>div(ok?'':'off',bold(i),mu(t)))),
    h2('مهام مقترحة'),...(can.length?can.map(taskCard):[mu('أنجزت كل المهام 👏')])];
@@ -128,7 +152,7 @@ const views={
   const grid=div('grid',...S.rewards.map(r=>{const [ico,title]=split(r.title),lock=r.subs&&!S.me.sub;
    const b=btn(lock?'🔒 للمشتركين':'استبدال',()=>confirm(`${title}\nالكلفة: ${r.cost} نقطة\nالرسوم: لا توجد\nالمعالجة: بعد مراجعة الإدارة`)&&act('redeem',{id:r.id},'تم الطلب ✅'));b.disabled=!!lock||S.me.points<r.cost;
    return div('card',div('ico',ico),bold(title),el('span',{className:'pts',textContent:r.cost+' نقطة'}),b)}));
-  return [h2('متجر الجوائز'),...(DEMO?[mu('الجوائز أمثلة للعرض فقط.')]:[]),grid,
+  return [h2('💰 سحب واستبدال'),mu('المكافآت حسب ميزانية المنصة والرعاة وبعد المراجعة، وليست ربحاً مضموناً.'),...(DEMO?[mu('الجوائز أمثلة للعرض فقط.')]:[]),grid,
    h2('🏬 عروض المتاجر'),...(S.offers.length?S.offers.map(o=>div('card',bold(o.title),mu(o.store+' — '+o.descr),o.coupon?div('pts','🎟️ '+o.coupon):mu('أنجز مهمة العرض حتى يظهر الكوبون'))):[mu('لا توجد عروض حالياً.')]),
    h2('طلباتي'),...(S.redeems.length?S.redeems.map(r=>div('card row',div('grow',r.title),tag(r.status))):[mu('لا توجد طلبات بعد.')])];
  },
@@ -175,7 +199,7 @@ const views={
   }
   if(cur==='content'){
    const t=inp('عنوان المهمة'),d=inp('الوصف'),p=inp('النقاط','number'),an=inp('الإجابة الصحيحة (للأسئلة فقط)'),r=inp('اسم الجائزة'),c=inp('الكلفة بالنقاط','number'),[so,soRow]=check('للمشتركين فقط');
-   const L={dailyCap:'الحد اليومي لنقاط المهام',refBonus:'نقاط الإحالة',refNeed:'مهام مطلوبة للإحالة',minRedeem:'الحد الأدنى للاستبدال'},f={};for(const k in L)f[k]=inp(L[k],'number',S.settings[k]);
+   const L={dailyCap:'الحد اليومي لنقاط المهام',refBonus:'نقاط الإحالة',refNeed:'مهام مطلوبة للإحالة',minRedeem:'الحد الأدنى للاستبدال',tapXp:'نقاط المستوى لكل كبسة',tapLimit:'الحد اليومي للتكبيس'},f={};for(const k in L)f[k]=inp(L[k],'number',S.settings[k]);
    out.push(h2('⚙️ الإعدادات'),...Object.keys(L).flatMap(k=>[mu(L[k]),f[k]]),btn('حفظ الإعدادات',()=>act('settings',Object.fromEntries(Object.keys(L).map(k=>[k,f[k].value])),'انحفظت ✅')),
     h2('مهمة جديدة'),t,d,p,an,btn('إضافة المهمة',()=>act('addTask',{title:t.value,descr:d.value,points:p.value,answer:an.value,cat:an.value?'أسئلة':'سهلة'},'انضافت ✅')),
     h2('جائزة جديدة'),r,c,soRow,btn('إضافة الجائزة',()=>act('addReward',{title:r.value,cost:c.value,subs:so.checked},'انضافت ✅')),
@@ -194,7 +218,7 @@ const views={
 };
 function draw(){
  const biz=S.me.role==='business';if(biz)tab='biz';$nav.hidden=biz;
- const items=[['home','🏠','الرئيسية'],['tasks','✅','المهام'],['top','🏆','المتصدرين'],['store','🎁','المتجر'],['account','👤','حسابي'],...(S.me.staff?[['admin','⚙️','الإدارة']]:[])];
+ const items=[['home','🏠','الرئيسية'],['tasks','✅','المهام'],['top','🏆','المتصدرين'],['store','💰','الاستبدال'],['account','👤','حسابي'],...(S.me.staff?[['admin','⚙️','الإدارة']]:[])];
  $nav.replaceChildren(...items.map(([k,i,t])=>el('button',{className:k===tab||(k==='account'&&['wallet','support','about'].includes(tab))?'on':'',onclick:()=>go(k)},el('span',{textContent:i}),t)));
  $m.replaceChildren(...views[tab]());
 }

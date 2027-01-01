@@ -12,7 +12,13 @@ const need=(c,m)=>{if(!c)fail(m)};
 const str=(v,max=300)=>{v=String(v??'').trim();need(v&&v.length<=max,'حقل ناقص أو طويل');return v};
 const int=v=>{v=Number(v);need(Number.isInteger(v)&&v>0&&v<1e8,'رقم غير صحيح');return v};
 
+// إضافة الحقول الجديدة للبيانات القديمة مرة واحدة
+function migrate(db){
+ if(db.v>=2)return;db.v=2;Object.assign(db.settings,{tapXp:10,tapLimit:100});
+ [[5000,'2,500'],[10000,'5,000'],[20000,'10,000'],[50000,'25,000'],[100000,'50,000']].forEach(([cost,v])=>db.rewards.push({id:++db.seq,title:'💵 مكافأة '+v+' د.ع',cost,subs:false}));
+}
 async function api(db,ctx,route,b,env){
+ migrate(db);
  const id=()=>++db.seq,now=Date.now(),user=i=>db.users.find(u=>u.id===i);
  const note=(uid,text)=>{db.notes.unshift({id:id(),uid,text,at:now,read:false});let n=0;db.notes=db.notes.filter(x=>x.uid!==uid||++n<=40)};
  const log=(u,amount,reason)=>{db.ledger.unshift({id:id(),uid:u.id,amount,reason,at:now});note(u.id,(amount>0?'+':'')+amount+' نقطة — '+reason)};
@@ -43,6 +49,7 @@ async function api(db,ctx,route,b,env){
  const approve=c=>{const u=user(c.uid),t=db.tasks.find(x=>x.id===c.task),cp=t&&camp(t);
   if(cp){need(cp.spent+c.points<=cp.budget,'ميزانية الحملة خلصت');cp.spent+=c.points;if(cp.spent+t.points>cp.budget){cp.status='ended';note(cp.biz,'خلصت ميزانية حملتك: '+cp.title)}}
   c.status='approved';earn(u,c.points,'مهمة: '+c.title);
+  if(u.bonusDay!==day()&&db.claims.filter(x=>x.uid===u.id&&x.status==='approved'&&day(x.at)===day()).length>=5){u.bonusDay=day();earn(u,200,'أكملت 5 مهام اليوم')}
   const ref=u.refBy&&user(u.refBy);
   if(ref&&!u.refPaid&&db.claims.filter(x=>x.uid===u.id&&x.status==='approved').length>=db.settings.refNeed){
    u.refPaid=true;if(ref.device===u.device||u.flags.length)flag(ref,'إحالة مشبوهة: '+u.name);else earn(ref,db.settings.refBonus,'إحالة: '+u.name)}
@@ -51,7 +58,7 @@ async function api(db,ctx,route,b,env){
  if(route==='state'){
   const mine=a=>a.filter(x=>x.uid===me.id),sum=a=>a.reduce((n,x)=>n+x,0),people=db.users.filter(u=>u.role==='user');
   const week=u=>sum(db.ledger.filter(l=>l.uid===u.id&&l.amount>0&&l.at>now-7*864e5&&!l.reason.startsWith('إرجاع')).map(l=>l.amount));
-  const out={me:{name:me.name,role:me.role,admin,staff,points:me.points,earned:me.earned,streak:me.lastDay>=day(now-864e5)?me.streak:0,claimedToday:me.lastDay===day(),sub:sub?day(me.sub):null,code:'NQ'+me.id,frozen:me.frozen,invited:db.users.filter(u=>u.refBy===me.id).length,today:today()},
+  const out={me:{xp:me.xp||0,taps:me.tapDay===day()?me.taps:0,name:me.name,role:me.role,admin,staff,points:me.points,earned:me.earned,streak:me.lastDay>=day(now-864e5)?me.streak:0,claimedToday:me.lastDay===day(),sub:sub?day(me.sub):null,code:'NQ'+me.id,frozen:me.frozen,invited:db.users.filter(u=>u.refBy===me.id).length,today:today()},
    settings:db.settings,
    tasks:db.tasks.filter(t=>open(t)||mine(db.claims).some(c=>c.task===t.id)).map(t=>({id:t.id,title:t.title,descr:t.descr,points:t.points,cat:t.cat,quiz:!!t.answer,sponsor:camp(t)?user(camp(t).biz)?.name:'',status:mine(db.claims).find(c=>c.task===t.id)?.status})),
    rewards:db.rewards,redeems:mine(db.redeems),payment:mine(db.pays)[0]||null,ledger:mine(db.ledger).slice(0,100),tickets:mine(db.tickets),notes:mine(db.notes),
@@ -74,7 +81,13 @@ async function api(db,ctx,route,b,env){
   }
   return {data:out};
  }
- if(route==='daily'){need(me.role!=='business','للمستخدمين فقط');need(me.lastDay!==day(),'استلمت مكافأة اليوم، ارجع باچر');me.streak=me.lastDay===day(now-864e5)?me.streak+1:1;me.lastDay=day();const bonus=5*Math.min(me.streak,7);earn(me,bonus,'المكافأة اليومية');return {data:{bonus}}}
+ if(route==='daily'){need(me.role!=='business','للمستخدمين فقط');need(me.lastDay!==day(),'استلمت مكافأة اليوم، ارجع باچر');me.streak=me.lastDay===day(now-864e5)?me.streak+1:1;me.lastDay=day();const bonus=[10,20,30,50,75,100,200][(me.streak-1)%7];earn(me,bonus,'المكافأة اليومية');return {data:{bonus}}}
+ if(route==='tap'){
+  need(me.role!=='business','للمستخدمين فقط');if(me.tapDay!==day()){me.tapDay=day();me.taps=0}
+  need(now-(me.lastTap||0)>=900,'على كيفك، التكبيس سريع');me.lastTap=now;
+  const n=Math.min(int(b.n),20,db.settings.tapLimit-me.taps);need(n>0,'خلصت تكبيسات اليوم، ارجع باچر');
+  me.taps+=n;me.xp=(me.xp||0)+n*db.settings.tapXp;return {data:{taps:me.taps,xp:me.xp}};
+ }
  if(route==='claim'){
   need(me.role!=='business','للمستخدمين فقط');const t=db.tasks.find(x=>x.id===b.id);need(t&&open(t),'المهمة متوقفة');
   const proof=str(b.proof),old=db.claims.find(c=>c.uid===me.id&&c.task===t.id);need(!old||old.status==='rejected','سبق وأرسلتها');
