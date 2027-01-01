@@ -33,6 +33,7 @@ button{transition:transform .12s,opacity .2s}button:active{transform:scale(.97)}
 .daily{background:linear-gradient(135deg,#3a2a10,#1f2337)}.off{opacity:.4;filter:grayscale(1)}
 .conf{position:fixed;top:-10px;width:8px;height:14px;border-radius:2px;z-index:10;pointer-events:none;animation:fall 1.6s ease-in forwards}@keyframes fall{to{transform:translateY(105vh) rotate(540deg)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+select,textarea{font:inherit;font-size:16px;width:100%;border-radius:14px;padding:12px 14px;background:var(--sf2);color:var(--tx);border:1px solid var(--ln);margin-bottom:10px}summary{cursor:pointer;font-weight:700}
 </style></head>
 <body><div id="demo"></div><main id="m"></main><nav id="nav" hidden></nav><div id="toast" role="status"></div>
 <script>
@@ -73,25 +74,36 @@ async function local(r,b){
  else{
   const u=db.users[db.cur];if(!u)fail('سجّل دخولك');
   const everyone=Object.values(db.users),task=i=>db.tasks.find(t=>t.id===i),wait=x=>x.status==='pending';
-  const earn=(x,n)=>{x.points+=n;x.earned=(x.earned||0)+n};
+  const log=(x,amount,reason)=>(x.ledger=x.ledger||[]).unshift({id:nid(),amount,reason,at:Date.now()});
+  const earn=(x,n,why)=>{x.points+=n;x.earned=(x.earned||0)+n;log(x,n,why)};
+  const sum=a=>a.reduce((n,v)=>n+v,0);db.finance=db.finance||[];u.tickets=u.tickets||[];
+  const all=t=>everyone.flatMap(x=>x.ledger||[]).filter(t);
   const queue=k=>everyone.flatMap(x=>x[k].filter(wait).map(i=>({...i,who:x.name})));
   if(r==='state')return {me:{name:u.name,points:u.points,earned:u.earned||0,streak:u.last_day>=day(1)?u.streak:0,claimedToday:u.last_day===day(),admin:true,sub:u.sub},
+   ledger:u.ledger||[],tickets:u.tickets,
+   wallet:{pending:sum(u.claims.filter(c=>wait(c)&&task(c.task)).map(c=>task(c.task).points)),used:sum(u.redeems.filter(x=>x.status!=='rejected').map(x=>x.cost)),cancelled:sum(u.redeems.filter(x=>x.status==='rejected').map(x=>x.cost))},
+   stats:{users:everyone.length,active:everyone.filter(x=>x.last_login>Date.now()-7*864e5).length,granted:sum(all(l=>l.amount>0&&!l.reason.startsWith('إرجاع')).map(l=>l.amount)),redeemed:sum(everyone.flatMap(x=>x.redeems).filter(x=>x.status==='approved').map(x=>x.cost))},
+   finance:['revenue','rewards','operating'].map(type=>({type,total:sum(db.finance.filter(f=>f.type===type).map(f=>f.amount))})),
+   openTickets:everyone.flatMap(x=>(x.tickets||[]).filter(t=>!t.reply).map(t=>({id:t.id,text:x.name+' — '+t.type+': '+t.body}))),
    top:everyone.map(x=>({name:x.name,earned:x.earned||0})).sort((a,b)=>b.earned-a.earned).slice(0,10),
    users:everyone.map(x=>({name:x.name,points:x.points,created:x.created||0,last_login:x.last_login||0})).sort((a,b)=>b.last_login-a.last_login),
    tasks:db.tasks.map(t=>({id:t.id,title:t.title,descr:t.descr,points:t.points,cat:t.cat||'سهلة',quiz:!!t.answer,status:u.claims.find(c=>c.task===t.id)?.status})),rewards:db.rewards,redeems:u.redeems,payment:u.pays.at(-1)||null,
    queue:{claims:queue('claims').filter(c=>task(c.task)).map(c=>({id:c.id,text:c.who+' — '+task(c.task).title+' — '+c.proof})),redeems:queue('redeems').map(x=>({id:x.id,text:x.who+' — '+x.title})),payments:queue('pays').map(x=>({id:x.id,text:x.who+' — رقم العملية: '+x.ref}))}};
-  if(r==='daily'){if(u.last_day===day())fail('استلمت مكافأة اليوم، ارجع باچر');u.streak=u.last_day===day(1)?u.streak+1:1;u.last_day=day();res={bonus:5*Math.min(u.streak,7)};earn(u,res.bonus)}
+  if(r==='daily'){if(u.last_day===day())fail('استلمت مكافأة اليوم، ارجع باچر');u.streak=u.last_day===day(1)?u.streak+1:1;u.last_day=day();res={bonus:5*Math.min(u.streak,7)};earn(u,res.bonus,'المكافأة اليومية')}
   if(r==='claim'){const t=task(b.id);if(!b.proof.trim())fail('اكتب الإجابة أولاً');const old=u.claims.find(c=>c.task===b.id);if(old&&old.status!=='rejected')fail('سبق وأرسلتها');
    if(t.answer&&norm(b.proof)!==norm(t.answer))fail('إجابة غير صحيحة، حاول مرة ثانية');
-   u.claims=u.claims.filter(c=>c.task!==b.id);u.claims.push({id:nid(),task:b.id,proof:b.proof,status:t.answer?'approved':'pending'});if(t.answer){earn(u,t.points);res={auto:true}}}
-  if(r==='redeem'){const w=db.rewards.find(x=>x.id===b.id);if(w.subs_only&&!u.sub)fail('هذا العرض للمشتركين');if(u.points<w.cost)fail('نقاطك لا تكفي');u.points-=w.cost;u.redeems.unshift({id:nid(),title:w.title,cost:w.cost,status:'pending'})}
+   u.claims=u.claims.filter(c=>c.task!==b.id);u.claims.push({id:nid(),task:b.id,proof:b.proof,status:t.answer?'approved':'pending'});if(t.answer){earn(u,t.points,'مهمة: '+t.title);res={auto:true}}}
+  if(r==='redeem'){const w=db.rewards.find(x=>x.id===b.id);if(w.subs_only&&!u.sub)fail('هذا العرض للمشتركين');if(u.points<w.cost)fail('نقاطك لا تكفي');u.points-=w.cost;u.redeems.unshift({id:nid(),title:w.title,cost:w.cost,status:'pending'});log(u,-w.cost,'استبدال: '+w.title)}
   if(r==='pay'){if(!b.ref.trim())fail('اكتب رقماً للتجربة');u.pays.push({id:nid(),ref:b.ref,status:'pending'})}
+  if(r==='ticket'){if(!b.body.trim())fail('اكتب التفاصيل');u.tickets.unshift({id:nid(),type:b.type,body:b.body,reply:null})}
+  if(r==='reply'){if(!b.reply.trim())fail('اكتب الرد');everyone.flatMap(x=>x.tickets||[]).find(t=>t.id===b.id).reply=b.reply}
+  if(r==='addMoney'){if(!(+b.amount>0)||!b.note.trim())fail('أكمل الحقول');db.finance.push({type:b.type,amount:+b.amount,note:b.note})}
   if(r==='addTask'){if(!b.title.trim()||!b.descr.trim()||!(+b.points>0))fail('أكمل الحقول');db.tasks.push({id:nid(),title:b.title,descr:b.descr,points:+b.points,cat:'سهلة',answer:''})}
   if(r==='addReward'){if(!b.title.trim()||!(+b.cost>0))fail('أكمل الحقول');db.rewards.push({id:nid(),title:b.title,cost:+b.cost,subs_only:b.subs_only?1:0})}
   if(r==='delTask')db.tasks=db.tasks.filter(t=>t.id!==b.id);
   if(r==='delReward')db.rewards=db.rewards.filter(t=>t.id!==b.id);
   if(r==='review'){const k=b.kind==='payments'?'pays':b.kind,x=everyone.find(p=>p[k].some(i=>i.id===b.id)),i=x[k].find(i=>i.id===b.id);i.status=b.ok?'approved':'rejected';
-   if(k==='claims'&&b.ok)earn(x,task(i.task).points);if(k==='redeems'&&!b.ok)x.points+=i.cost;if(k==='pays'&&b.ok)x.sub=new Date(Date.now()+30*864e5).toISOString().slice(0,10)}
+   if(k==='claims'&&b.ok)earn(x,task(i.task).points,'مهمة: '+task(i.task).title);if(k==='redeems'&&!b.ok){x.points+=i.cost;log(x,i.cost,'إرجاع: '+i.title)}if(k==='pays'&&b.ok)x.sub=new Date(Date.now()+30*864e5).toISOString().slice(0,10)}
  }
  keep();return res;
 }
@@ -124,8 +136,24 @@ function taskCard(t){
  const head=div('row',div('ico',ico),div('grow',el('b',{textContent:title}),mu(t.descr)),el('span',{className:'pts',textContent:'+'+t.points}));
  return div('card',head,...(t.status?[tag(t.status)]:[]),...(open?[Object.assign(btn(t.status?'إعادة المحاولة':'ابدأ المهمة',e=>{box.hidden=false;e.target.remove()},'ghost'),{style:'margin-top:10px'}),box]:[]));
 }
-const LEVELS=[[0,'🥉 مبتدئ'],[100,'🥈 نشيط'],[300,'🥇 محترف'],[700,'💎 خبير'],[1500,'👑 أسطورة']];
+const LEVELS=[[0,'🥉 Bronze'],[200,'🥈 Silver'],[600,'🥇 Gold'],[1500,'💎 Platinum']];
+const date=v=>new Date(v).toLocaleString('ar-IQ',{dateStyle:'medium',timeStyle:'short'});
+const more=(name,icon,title,sub)=>Object.assign(div('card row',div('ico',icon),div('grow',el('b',{textContent:title}),mu(sub)),'‹'),{onclick:()=>{tab=name;draw();scrollTo(0,0)}});
 const views={
+ wallet(){
+  const w=S.wallet,stat=(v,t)=>div('',el('b',{textContent:v}),mu(t));
+  return [h2('👛 المحفظة'),div('stats',stat(S.me.points,'متاحة'),stat(w.pending,'معلقة'),stat(w.used,'مستخدمة'),stat(w.cancelled,'ملغاة / مرجعة')),h2('سجل العمليات'),
+   ...(S.ledger.length?S.ledger.map(l=>div('card row',div('grow',el('b',{textContent:l.reason}),mu('#'+l.id+' • '+date(l.at))),el('span',{className:'pts '+(l.amount<0?'rejected':'approved'),textContent:(l.amount>0?'+':'')+l.amount}))):[mu('لا توجد عمليات بعد.')])];
+ },
+ support(){
+  const sel=el('select',{},...['سؤال عام','اعتراض على نقاط','اعتراض على رفض مكافأة','إبلاغ عن حساب مشبوه'].map(t=>el('option',{textContent:t}))),body=el('textarea',{placeholder:'اكتب التفاصيل…',rows:4,maxLength:600});
+  const faq=(q,a)=>el('details',{className:'card'},el('summary',{textContent:q}),mu(a));
+  return [h2('🎧 مركز المساعدة'),faq('متى تنضاف النقاط؟','الأسئلة فوراً، وباقي المهام بعد المراجعة.'),faq('هل النقاط فلوس؟','لا. النقاط ليست وديعة ولا استثماراً.'),faq('ليش انرفض طلبي؟','افتح تذكرة اعتراض ونراجعه.'),
+   h2('تذكرة جديدة'),sel,body,btn('إرسال',()=>act('ticket',{type:sel.value,body:body.value},'تم الإرسال ✅')),h2('تذاكري'),...S.tickets.map(t=>div('card',el('b',{textContent:t.type}),mu(t.body),div(t.reply?'approved':'pending',t.reply?'الرد: '+t.reply:'قيد المراجعة')))];
+ },
+ about:()=>[h2('💡 كيف تربح المنصة؟'),div('card','الشركات تدفع مقابل وصول ونشاط حقيقي. جزء من الإيراد يصير مكافآت للمستخدمين، والباقي يغطي التكاليف وربح المنصة.'),
+  div('card',el('b',{textContent:'مصادر الدخل المخططة'}),mu('إعلانات وحملات الشركات، اشتراكات الشركات، عمولة المتاجر، رسوم بعض الخدمات، ورعاية المسابقات.')),
+  div('card',el('b',{textContent:'التزامنا'}),mu('لا وعد بربح مضمون أو عائد ثابت، ولا تمويل مكافآت مستخدم من أموال مستخدم آخر.'))],
  top:()=>[h2('🏆 المتصدرين'),mu('الترتيب حسب مجموع النقاط المكتسبة.'),...S.top.map((u,i)=>div('card row',div('ico',['🥇','🥈','🥉'][i]||String(i+1)),div('grow',el('b',{textContent:u.name+(u.name===S.me.name?' (أنت)':'')})),el('span',{className:'pts',textContent:u.earned})))],
  home(){
   const {me,tasks,rewards}=S,next=rewards.filter(r=>r.cost>me.points&&(!r.subs_only||me.sub)).sort((a,b)=>a.cost-b.cost)[0];
@@ -157,10 +185,17 @@ const views={
   const ref=inp('رقم عملية التحويل');
   return [h2('حسابي'),div('card row',div('ico','👤'),div('grow',el('b',{textContent:S.me.name}),mu(S.me.sub?'مشترك لغاية '+S.me.sub:'حساب مجاني'))),
    div('card',el('h3',{textContent:'⭐ الاشتراك المميز'}),el('div',{className:'pts',textContent:'5,000 د.ع / 30 يوم'}),mu('يفتح عروضاً خاصة. لا يضمن أي ربح ولا يضيف نقاطاً.'),mu(DEMO?'نسخة عرض: لا تحوّل أي مبلغ، اكتب رقماً وهمياً.':'حوّل المبلغ ثم اكتب رقم العملية للمراجعة.'),ref,btn('إرسال',()=>act('pay',{ref:ref.value},'تم الإرسال ✅')),...(S.payment?[tag(S.payment.status)]:[])),
+   more('wallet','👛','المحفظة','الرصيد وسجل العمليات'),more('support','🎧','الدعم','أسئلة وتذاكر واعتراضات'),more('about','💡','كيف تربح المنصة؟','الشفافية'),
    btn('تسجيل الخروج',()=>{tab='home';mode='login';act('logout')},'red')];
  },
  admin(){
   const out=[h2('لوحة الأدمن'),...(DEMO?[mu('في نسخة العرض تظهر للجميع لغرض التجربة.')]:[])];
+  const st=S.stats,stat=(v,t)=>div('',el('b',{textContent:v}),mu(t)),money=t=>S.finance.find(f=>f.type===t)?.total||0;
+  out.push(div('stats',stat(st.users,'المستخدمين'),stat(st.active,'نشطين (7 أيام)'),stat(st.granted,'نقاط ممنوحة'),stat(st.redeemed,'نقاط مستبدلة')),
+   h2('💵 المالية (د.ع)'),div('stats',stat(money('revenue'),'الإيراد'),stat(money('rewards'),'كلفة المكافآت'),stat(money('operating'),'التشغيل'),stat(money('revenue')-money('rewards')-money('operating'),'صافي الإيراد')));
+  const mt=el('select',{},...[['revenue','إيراد'],['rewards','كلفة مكافأة'],['operating','كلفة تشغيل']].map(([value,textContent])=>el('option',{value,textContent}))),ma=inp('المبلغ','number'),mn=inp('الوصف (اسم الحملة…)');
+  out.push(mt,ma,mn,btn('تسجيل العملية',()=>act('addMoney',{type:mt.value,amount:ma.value,note:mn.value},'انسجلت ✅')),h2(`🎧 التذاكر (${S.openTickets.length})`),
+   ...S.openTickets.map(t=>{const a=inp('الرد');return div('card',t.text,a,btn('إرسال الرد',()=>act('reply',{id:t.id,reply:a.value},'تم ✅')))}));
   for(const [kind,label] of [['claims','إثباتات المهام'],['redeems','طلبات الجوائز'],['payments','الاشتراكات']]){
    const q=S.queue[kind];out.push(h2(`${label} (${q.length})`),...q.map(x=>div('card',x.text,div('row',btn('قبول',()=>act('review',{kind,id:x.id,ok:true})),btn('رفض',()=>act('review',{kind,id:x.id,ok:false}),'red')))));
   }
@@ -179,7 +214,7 @@ const views={
 };
 function draw(){
  $nav.hidden=false;const items=[['home','🏠','الرئيسية'],['tasks','✅','المهام'],['top','🏆','المتصدرين'],['store','🎁','المتجر'],['account','👤','حسابي'],...(S.me.admin?[['admin','⚙️','الأدمن']]:[])];
- $nav.replaceChildren(...items.map(([k,i,t])=>el('button',{className:k===tab?'on':'',onclick:()=>{tab=k;draw();scrollTo(0,0)}},el('span',{textContent:i}),t)));
+ $nav.replaceChildren(...items.map(([k,i,t])=>el('button',{className:k===tab||(k==='account'&&['wallet','support','about'].includes(tab))?'on':'',onclick:()=>{tab=k;draw();scrollTo(0,0)}},el('span',{textContent:i}),t)));
  $m.replaceChildren(...views[tab]());
 }
 async function load(){try{S=await api('state')}catch(e){return auth()}if(tab==='admin'&&!S.me.admin)tab='home';draw()}
