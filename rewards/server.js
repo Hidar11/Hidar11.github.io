@@ -28,14 +28,37 @@ CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY,uid INTEGER,ref TEXT 
 const hash=(p,salt=crypto.randomBytes(16).toString('hex'))=>salt+':'+crypto.scryptSync(p,salt,32).toString('hex');
 const check=(p,h)=>crypto.timingSafeEqual(Buffer.from(hash(p,h.split(':')[0])),Buffer.from(h));
 const {ADMIN_USER,ADMIN_PASS}=process.env;
-const TASKS=[['👋 عرّفنا بنفسك','اكتب اسمك الأول ومحافظتك.',20],['💡 اقترح ميزة','اكتب فكرة تحسّن التطبيق (سطرين على الأقل).',50],['📝 استبيان سريع','شنو أكثر جائزة تتمنى نضيفها؟ وليش؟',40],['📖 اقرأ الشروط','النقاط ليست نقوداً وتُمنح بعد المراجعة. اكتب هذه الفكرة بأسلوبك.',30],['💰 نصيحة ادخار','شارك نصيحة ادخار جربتها بنفسك.',40],['🐞 بلّغ عن خلل','وجدت خطأ بالموقع؟ صفه لنا بالتفصيل.',60],['🏪 دليل محلات','رشّح محلاً قريباً منك يستحق يكون راعياً، واذكر السبب.',70]];
+const TASKS=[
+['👋 عرّفنا بنفسك','اكتب اسمك الأول ومحافظتك.',20,'سهلة',''],
+['💡 اقترح ميزة','اكتب فكرة تحسّن التطبيق (سطرين على الأقل).',50,'إبداعية',''],
+['📝 استبيان سريع','شنو أكثر جائزة تتمنى نضيفها؟ وليش؟',40,'مجتمع',''],
+['📖 اقرأ الشروط','النقاط ليست نقوداً وتُمنح بعد المراجعة. اكتب هذه الفكرة بأسلوبك.',30,'سهلة',''],
+['💰 نصيحة ادخار','شارك نصيحة ادخار جربتها بنفسك.',40,'مجتمع',''],
+['🐞 بلّغ عن خلل','وجدت خطأ بالموقع؟ صفه لنا بالتفصيل.',60,'إبداعية',''],
+['🏪 دليل محلات','رشّح محلاً قريباً منك يستحق يكون راعياً، واذكر السبب.',70,'مجتمع',''],
+['🧠 سؤال: العاصمة','ما هي عاصمة العراق؟',10,'أسئلة','بغداد'],
+['🔢 سؤال: حساب','كم يساوي 15 × 4؟ (اكتب الرقم)',10,'أسئلة','60'],
+['🌊 سؤال: أنهار','اذكر النهر الذي يبدأ بحرف الدال ويمر ببغداد.',10,'أسئلة','دجلة'],
+['🪐 سؤال: فلك','ما هو أكبر كوكب في المجموعة الشمسية؟',15,'أسئلة','المشتري'],
+['🎨 شعار للموقع','صف فكرة شعار تناسب «نقاطي»: الألوان والشكل.',60,'إبداعية',''],
+['🗣️ رأيك يهمنا','قيّم تجربتك بصراحة: شنو عجبك وشنو ما عجبك؟',35,'مجتمع','']
+];
 const REWARDS=[['☕ قسيمة مقهى',300,0],['📱 رصيد موبايل',600,0],['🛍️ خصم متجر',200,0],['⭐ عرض المشتركين الخاص',250,1]];
 async function init(){
  for(const q of SCHEMA.split(';').map(x=>x.trim()).filter(Boolean))await run(q);
  if(ADMIN_USER&&ADMIN_PASS&&!await get('SELECT 1 AS x FROM users WHERE admin=1'))await run('INSERT INTO users(name,pass,admin) VALUES(?,?,1)',ADMIN_USER,hash(ADMIN_PASS));
- if(!await get('SELECT 1 AS x FROM tasks'))for(const t of TASKS)await run('INSERT INTO tasks(title,descr,points) VALUES(?,?,?)',...t);
+ for(const c of ["users ADD COLUMN earned INTEGER DEFAULT 0","users ADD COLUMN streak INTEGER DEFAULT 0","users ADD COLUMN last_day TEXT DEFAULT ''","users ADD COLUMN created INTEGER DEFAULT 0","users ADD COLUMN last_login INTEGER DEFAULT 0","tasks ADD COLUMN cat TEXT DEFAULT 'سهلة'","tasks ADD COLUMN answer TEXT DEFAULT ''"])
+  try{await run('ALTER TABLE '+c)}catch(e){if(!/duplicate column/i.test(e.message))throw e}
+ await run('CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY)');
+ // تُضاف المهام الافتراضية مرة واحدة حتى لا ترجع المحذوفة
+ if((await run("INSERT OR IGNORE INTO meta VALUES('seed2')")).changes)for(const [title,descr,points,cat,answer] of TASKS){
+  if((await run('UPDATE tasks SET cat=?,answer=? WHERE title=?',cat,answer,title)).changes)continue;
+  await run('INSERT INTO tasks(title,descr,points,cat,answer) VALUES(?,?,?,?,?)',title,descr,points,cat,answer);
+ }
  if(!await get('SELECT 1 AS x FROM rewards'))for(const r of REWARDS)await run('INSERT INTO rewards(title,cost,subs_only) VALUES(?,?,?)',...r);
 }
+const day=(off=0)=>new Date(Date.now()+3*36e5-off*864e5).toISOString().slice(0,10); // توقيت بغداد
+const norm=v=>String(v).trim().replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/^(نهر|كوكب) /,'');
 class E extends Error{}
 const need=(c,m)=>{if(!c)throw new E(m)};
 const str=(v,max=200)=>{v=String(v??'').trim();need(v&&v.length<=max,'حقل ناقص أو طويل');return v};
@@ -54,19 +77,20 @@ async function api(route,b,req,res){
  if(route==='register'||route==='login'){
   const name=str(b.name,30),pass=str(b.pass,100);
   const n=(hits.get(name)||0)+1;hits.set(name,n);need(n<=30,'محاولات كثيرة، انتظر');
-  if(route==='register'){need(pass.length>=8,'كلمة السر 8 أحرف على الأقل');need(!await get('SELECT 1 AS x FROM users WHERE name=?',name),'الاسم مستخدم');await run('INSERT INTO users(name,pass) VALUES(?,?)',name,hash(pass));}
-  const u=await get('SELECT * FROM users WHERE name=?',name);need(u&&check(pass,u.pass),'الاسم أو كلمة السر خطأ');await login(req,res,u);return {};
+  if(route==='register'){need(pass.length>=8,'كلمة السر 8 أحرف على الأقل');need(!await get('SELECT 1 AS x FROM users WHERE name=?',name),'الاسم مستخدم');await run('INSERT INTO users(name,pass,created) VALUES(?,?,?)',name,hash(pass),Date.now());}
+  const u=await get('SELECT * FROM users WHERE name=?',name);need(u&&check(pass,u.pass),'الاسم أو كلمة السر خطأ');await run('UPDATE users SET last_login=? WHERE id=?',Date.now(),u.id);await login(req,res,u);return {};
  }
  if(route==='logout'){await run('DELETE FROM sessions WHERE token=?',tok||'');return {};}
  need(me,'سجّل دخولك');
  const sub=me.sub_until>Date.now();
  if(route==='state')return {
-  me:{name:me.name,points:me.points,admin:!!me.admin,sub:sub?new Date(me.sub_until).toISOString().slice(0,10):null},
-  tasks:await all('SELECT t.*,c.status FROM tasks t LEFT JOIN claims c ON c.task=t.id AND c.uid=?',me.id),
+  me:{name:me.name,points:me.points,earned:me.earned,streak:me.last_day>=day(1)?me.streak:0,claimedToday:me.last_day===day(),admin:!!me.admin,sub:sub?new Date(me.sub_until).toISOString().slice(0,10):null},
+  top:await all('SELECT name,earned FROM users WHERE admin=0 ORDER BY earned DESC,id LIMIT 10'),
+  tasks:await all('SELECT t.id,t.title,t.descr,t.points,t.cat,t.answer<>\'\' AS quiz,c.status FROM tasks t LEFT JOIN claims c ON c.task=t.id AND c.uid=?',me.id),
   rewards:await all('SELECT * FROM rewards'),
   redeems:await all('SELECT title,cost,status FROM redeems WHERE uid=? ORDER BY id DESC',me.id),
   payment:await get('SELECT status FROM payments WHERE uid=? ORDER BY id DESC',me.id)||null,
-  ...(me.admin&&{queue:{
+  ...(me.admin&&{users:await all('SELECT name,points,created,last_login,sub_until FROM users WHERE admin=0 ORDER BY last_login DESC LIMIT 500'),queue:{
    claims:await all("SELECT c.id,u.name||' — '||t.title||' — '||c.proof AS text FROM claims c JOIN users u ON u.id=c.uid JOIN tasks t ON t.id=c.task WHERE status='pending'"),
    redeems:await all("SELECT r.id,u.name||' — '||r.title AS text FROM redeems r JOIN users u ON u.id=r.uid WHERE status='pending'"),
    payments:await all("SELECT p.id,u.name||' — رقم العملية: '||p.ref AS text FROM payments p JOIN users u ON u.id=p.uid WHERE status='pending'")}})
@@ -74,7 +98,19 @@ async function api(route,b,req,res){
  if(route==='claim'){
   const t=await get('SELECT * FROM tasks WHERE id=?',int(b.id));need(t,'المهمة غير موجودة');
   const old=await get('SELECT * FROM claims WHERE uid=? AND task=?',me.id,t.id);need(!old||old.status==='rejected','سبق وأرسلتها');
-  await run("INSERT INTO claims(uid,task,proof) VALUES(?,?,?) ON CONFLICT(uid,task) DO UPDATE SET proof=excluded.proof,status='pending' WHERE claims.status='rejected'",me.id,t.id,str(b.proof));return {};
+  await run("INSERT INTO claims(uid,task,proof) VALUES(?,?,?) ON CONFLICT(uid,task) DO UPDATE SET proof=excluded.proof,status='pending' WHERE claims.status='rejected'",me.id,t.id,str(b.proof));
+  if(t.answer){
+   const ok=norm(b.proof)===norm(t.answer);
+   const done=(await run("UPDATE claims SET status=? WHERE uid=? AND task=? AND status='pending'",ok?'approved':'rejected',me.id,t.id)).changes;
+   if(ok&&done)await run('UPDATE users SET points=points+?,earned=earned+? WHERE id=?',t.points,t.points,me.id);
+   need(ok,'إجابة غير صحيحة، حاول مرة ثانية');return {auto:true};
+  }
+  return {};
+ }
+ if(route==='daily'){
+  const streak=me.last_day===day(1)?me.streak+1:1,bonus=5*Math.min(streak,7);
+  need((await run('UPDATE users SET points=points+?,earned=earned+?,streak=?,last_day=? WHERE id=? AND last_day<>?',bonus,bonus,streak,day(),me.id,day())).changes,'استلمت مكافأة اليوم، ارجع باچر');
+  return {bonus};
  }
  if(route==='redeem'){
   const r=await get('SELECT * FROM rewards WHERE id=?',int(b.id));need(r,'الجائزة غير موجودة');need(!r.subs_only||sub,'هذا العرض للمشتركين');
@@ -95,7 +131,7 @@ async function api(route,b,req,res){
   const table={claims:'claims',redeems:'redeems',payments:'payments'}[b.kind];need(table,'نوع غير معروف');
   const x=await get(`SELECT * FROM ${table} WHERE id=? AND status='pending'`,int(b.id));need(x,'تمت مراجعته');
   need((await run(`UPDATE ${table} SET status=? WHERE id=? AND status='pending'`,b.ok?'approved':'rejected',x.id)).changes,'تمت مراجعته');
-  if(table==='claims'&&b.ok)await run('UPDATE users SET points=points+(SELECT points FROM tasks WHERE id=?) WHERE id=?',x.task,x.uid);
+  if(table==='claims'&&b.ok)await run('UPDATE users SET points=points+(SELECT points FROM tasks WHERE id=?),earned=earned+(SELECT points FROM tasks WHERE id=?) WHERE id=?',x.task,x.task,x.uid);
   if(table==='redeems'&&!b.ok)await run('UPDATE users SET points=points+? WHERE id=?',x.cost,x.uid);
   if(table==='payments'&&b.ok)await run('UPDATE users SET sub_until=max(sub_until,?)+? WHERE id=?',Date.now(),30*864e5,x.uid);
   return {};
