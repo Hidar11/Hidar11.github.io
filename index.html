@@ -1,34 +1,57 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>دراما بلس</title><link rel="stylesheet" href="style.css"></head><body>
-<header><b><a href="#">دراما بلس</a></b></header>
-<main id="m">جاري التحميل…</main>
-<script src="common.js"></script>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مكافآت — نموذج أولي</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#0f1220;color:#fff;font-family:system-ui,sans-serif}main{max-width:600px;margin:auto;padding:16px}
+input,button{font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid #333a5c;background:#1a1f36;color:#fff;width:100%;margin-bottom:8px}
+button{background:#5b5bf0;border:0;font-weight:700}.c{background:#1a1f36;border-radius:14px;padding:12px;margin-bottom:10px}.m{color:#a6accd;font-size:13px}</style></head>
+<body><div style="background:#6b4e00;padding:10px;text-align:center;font-size:13px">⚠️ نسخة تجريبية: لا تحوّل أي مبلغ. النقاط والجوائز وهمية.</div>
+<main id="m"></main>
 <script>
-let D=[],cat='الكل',q='';
-let fav=[];try{fav=JSON.parse(localStorage.getItem('fav'))||[]}catch(e){}
-function poster(s){const p=el('div',{className:'poster'});const u=safe(s.poster);if(u)p.style.backgroundImage=`url("${encodeURI(u)}")`;else p.textContent='🎬';return p}
-function list(){
- const g=$('#g');g.replaceChildren();
- D.filter(s=>(cat=='الكل'||(cat=='المفضلة'?fav.includes(s.id):s.category==cat))&&s.title.includes(q))
-  .forEach(s=>g.append(el('div',{className:'card',onclick:()=>location.hash=s.id},poster(s),el('div',{},el('b',{textContent:s.title}),el('div',{className:'mu',textContent:s.category})))));
- if(!g.children.length)g.textContent='لا توجد نتائج';
+const $m=document.getElementById('m');
+const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
+// نسخة تجريبية: كل البيانات محلية بهذا المتصفح
+const seed={name:null,points:0,sub:null,payment:null,tasks:[{id:1,title:'استبيان قصير',descr:'مهمة تجريبية. اكتب أي إثبات.',points:50}],rewards:[{id:1,title:'خصم من محل (تجريبي)',cost:40,subs_only:false},{id:2,title:'عرض للمشتركين (تجريبي)',cost:30,subs_only:true}],redeems:[],claims:[],pays:[]};
+let db=JSON.parse(JSON.stringify(seed));try{db=JSON.parse(localStorage.getItem('demo'))||db}catch(e){}
+const save=()=>{try{localStorage.setItem('demo',JSON.stringify(db))}catch(e){}};
+async function api(r,b={}){
+ const fail=m=>{throw Error(m)},id=()=>Date.now()+Math.floor(Math.random()*1000),task=i=>db.tasks.find(t=>t.id===i);
+ if(r==='login'){db.name=(b.name||'').trim()||'زائر'}
+ else if(r==='logout'){db.name=null}
+ else if(!db.name)fail('ادخل');
+ else if(r==='state')return {me:{name:db.name,points:db.points,admin:true,sub:db.sub},tasks:db.tasks.map(t=>({...t,status:db.claims.find(c=>c.task===t.id)?.status})),rewards:db.rewards,redeems:db.redeems,payment:db.pays.at(-1)||null,queue:{claims:db.claims.filter(c=>c.status==='pending').map(c=>({id:c.id,text:task(c.task).title+' — '+c.proof})),redeems:db.redeems.filter(x=>x.status==='pending').map(x=>({id:x.id,text:x.title})),payments:db.pays.filter(x=>x.status==='pending').map(x=>({id:x.id,text:'رقم العملية: '+x.ref}))}};
+ else if(r==='claim'){if(!b.proof.trim())fail('اكتب الإثبات');db.claims=db.claims.filter(c=>c.task!==b.id);db.claims.push({id:id(),task:b.id,proof:b.proof,status:'pending'})}
+ else if(r==='redeem'){const x=db.rewards.find(w=>w.id===b.id);if(x.subs_only&&!db.sub)fail('هذا العرض للمشتركين');if(db.points<x.cost)fail('نقاطك لا تكفي');db.points-=x.cost;db.redeems.unshift({id:id(),title:x.title,cost:x.cost,status:'pending'})}
+ else if(r==='pay'){if(!b.ref.trim())fail('اكتب رقم وهمي للتجربة');db.pays.push({id:id(),ref:b.ref,status:'pending'})}
+ else if(r==='addTask'){if(!b.title||!(+b.points>0))fail('أكمل الحقول');db.tasks.push({id:id(),title:b.title,descr:b.descr,points:+b.points})}
+ else if(r==='addReward'){if(!b.title||!(+b.cost>0))fail('أكمل الحقول');db.rewards.push({id:id(),title:b.title,cost:+b.cost,subs_only:b.subs_only})}
+ else if(r==='review'){const list={claims:db.claims,redeems:db.redeems,payments:db.pays}[b.kind],x=list.find(i=>i.id===b.id);x.status=b.ok?'approved':'rejected';
+  if(b.kind==='claims'&&b.ok)db.points+=task(x.task).points;if(b.kind==='redeems'&&!b.ok)db.points+=x.cost;if(b.kind==='payments'&&b.ok)db.sub=new Date(Date.now()+30*864e5).toISOString().slice(0,10)}
+ save();return {};
 }
-function home(){
- const chips=el('div',{className:'chips'});
- ['الكل','المفضلة',...new Set(D.map(s=>s.category))].forEach(c=>chips.append(el('button',{textContent:c,className:c==cat?'pri':'',onclick:()=>{cat=c;home()}})));
- $('#m').replaceChildren(el('input',{placeholder:'ابحث عن مسلسل…',value:q,oninput:e=>{q=e.target.value.trim();list()}}),chips,el('div',{id:'g',className:'grid'}));
- list();
+const act=async(r,b)=>{try{await api(r,b);await load()}catch(e){alert(e.message)}};
+const card=(...c)=>el('div',{className:'c'},...c),h=t=>el('h3',{textContent:t}),mu=t=>el('div',{className:'m',textContent:t});
+const btn=(t,f)=>el('button',{textContent:t,onclick:f}),inp=(ph,type='text')=>el('input',{placeholder:ph,type});
+const ST={pending:'قيد المراجعة',approved:'مقبول',rejected:'مرفوض'};
+function auth(){const n=inp('اكتب أي اسم');
+ $m.replaceChildren(h('🎁 مكافآت'),n,btn('جرّب',()=>act('login',{name:n.value})))}
+async function load(){
+ let s;try{s=await api('state')}catch(e){return auth()}
+ const {me}=s,ref=inp('رقم عملية التحويل');
+ const out=[card(h(me.name),el('b',{textContent:me.points+' نقطة'}),mu(me.sub?'مشترك لغاية '+me.sub:'حساب مجاني')),
+  card(h('الاشتراك 5,000 د.ع / 30 يوم'),mu('يفتح عروض حصرية. لا يضمن أي ربح. تجربة فقط: لا تحوّل شيئاً، اكتب رقماً وهمياً.'),ref,btn('إرسال',()=>act('pay',{ref:ref.value})),mu(s.payment?'آخر طلب: '+ST[s.payment.status]:'')),
+  h('المهام'),...s.tasks.map(t=>{const p=inp('إثبات الإنجاز');const open=!t.status||t.status==='rejected';
+   return card(el('b',{textContent:t.title+' (+'+t.points+')'}),mu(t.descr),...(open?[p,btn('إرسال',()=>act('claim',{id:t.id,proof:p.value}))]:[mu(ST[t.status])]))}),
+  h('الجوائز'),...s.rewards.map(r=>card(el('b',{textContent:r.title}),mu(r.cost+' نقطة'+(r.subs_only?' — للمشتركين':'')),btn('استبدال',()=>confirm('تأكيد؟')&&act('redeem',{id:r.id})))),
+  ...s.redeems.map(r=>mu(r.title+': '+ST[r.status]))];
+ if(me.admin){
+  out.push(h('⚙️ الأدمن'));
+  for(const [kind,label] of [['claims','إثباتات'],['redeems','استبدالات'],['payments','اشتراكات']])
+   out.push(h(label),...s.queue[kind].map(x=>card(mu(x.text),btn('✅ قبول',()=>act('review',{kind,id:x.id,ok:true})),btn('❌ رفض',()=>act('review',{kind,id:x.id,ok:false})))));
+  const t=inp('عنوان المهمة'),d=inp('الوصف'),p=inp('النقاط','number'),r=inp('اسم الجائزة'),c=inp('الكلفة بالنقاط','number'),so=el('input',{type:'checkbox',style:'width:auto'});
+  out.push(card(h('مهمة جديدة'),t,d,p,btn('إضافة',()=>act('addTask',{title:t.value,descr:d.value,points:p.value}))),
+   card(h('جائزة جديدة'),r,c,el('label',{},so,' للمشتركين فقط'),btn('إضافة',()=>act('addReward',{title:r.value,cost:c.value,subs_only:so.checked}))));
+ }
+ out.push(btn('خروج',()=>act('logout')));
+ $m.replaceChildren(...out);
 }
-function play(box,url){
- const u=safe(url),y=u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/))([\w-]{11})/);
- box.replaceChildren(!u?el('span',{textContent:'لا يوجد فيديو بعد'}):y?el('iframe',{src:'https://www.youtube.com/embed/'+y[1],allowFullscreen:true}):el('video',{src:u,controls:true,playsInline:true}));
-}
-function page(s){
- const box=el('div',{className:'player'}),on=()=>fav.includes(s.id);
- const f=el('button',{textContent:on()?'★ في المفضلة':'☆ أضف للمفضلة',onclick:()=>{fav=on()?fav.filter(x=>x!=s.id):[...fav,s.id];try{localStorage.setItem('fav',JSON.stringify(fav))}catch(e){}page(s)}});
- $('#m').replaceChildren(box,el('h2',{textContent:s.title}),el('p',{className:'mu',textContent:s.story}),f,...s.episodes.map(ep=>el('div',{className:'row'},el('span',{textContent:ep.title}),el('button',{textContent:'▶ تشغيل',onclick:()=>{play(box,ep.url);scrollTo(0,0)}}))));
- play(box,s.episodes[0]?.url);
-}
-function route(){const s=D.find(x=>x.id==location.hash.slice(1));s?page(s):home()}
-fetch('data.json',{cache:'no-store'}).then(r=>r.json()).then(j=>{D=j.series;onhashchange=route;route()}).catch(()=>$('#m').textContent='تعذر تحميل البيانات');
+load();
 </script></body></html>
