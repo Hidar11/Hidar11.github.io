@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مكافآت — نموذج أولي</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#0f1220;color:#fff;font-family:system-ui,sans-serif}main{max-width:600px;margin:auto;padding:16px}
+input,button{font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid #333a5c;background:#1a1f36;color:#fff;width:100%;margin-bottom:8px}
+button{background:#5b5bf0;border:0;font-weight:700}.c{background:#1a1f36;border-radius:14px;padding:12px;margin-bottom:10px}.m{color:#a6accd;font-size:13px}</style></head>
+<body><main id="m"></main>
+<script>
+const $m=document.getElementById('m');
+const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c);return e};
+async function api(r,b={}){const x=await fetch('/api/'+r,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await x.json();if(!x.ok)throw Error(j.error);return j}
+const act=async(r,b)=>{try{await api(r,b);await load()}catch(e){alert(e.message)}};
+const card=(...c)=>el('div',{className:'c'},...c),h=t=>el('h3',{textContent:t}),mu=t=>el('div',{className:'m',textContent:t});
+const btn=(t,f)=>el('button',{textContent:t,onclick:f}),inp=(ph,type='text')=>el('input',{placeholder:ph,type});
+const ST={pending:'قيد المراجعة',approved:'مقبول',rejected:'مرفوض'};
+function auth(){const n=inp('اسم المستخدم'),p=inp('كلمة السر (8+)','password');
+ $m.replaceChildren(h('🎁 مكافآت'),n,p,btn('دخول',()=>act('login',{name:n.value,pass:p.value})),btn('حساب جديد',()=>act('register',{name:n.value,pass:p.value})))}
+async function load(){
+ let s;try{s=await api('state')}catch(e){return auth()}
+ const {me}=s,ref=inp('رقم عملية التحويل');
+ const out=[card(h(me.name),el('b',{textContent:me.points+' نقطة'}),mu(me.sub?'مشترك لغاية '+me.sub:'حساب مجاني')),
+  card(h('الاشتراك 5,000 د.ع / 30 يوم'),mu('يفتح عروض حصرية. لا يضمن أي ربح. حوّل المبلغ ثم اكتب رقم العملية.'),ref,btn('إرسال',()=>act('pay',{ref:ref.value})),mu(s.payment?'آخر طلب: '+ST[s.payment.status]:'')),
+  h('المهام'),...s.tasks.map(t=>{const p=inp('إثبات الإنجاز');const open=!t.status||t.status==='rejected';
+   return card(el('b',{textContent:t.title+' (+'+t.points+')'}),mu(t.descr),...(open?[p,btn('إرسال',()=>act('claim',{id:t.id,proof:p.value}))]:[mu(ST[t.status])]))}),
+  h('الجوائز'),...s.rewards.map(r=>card(el('b',{textContent:r.title}),mu(r.cost+' نقطة'+(r.subs_only?' — للمشتركين':'')),btn('استبدال',()=>confirm('تأكيد؟')&&act('redeem',{id:r.id})))),
+  ...s.redeems.map(r=>mu(r.title+': '+ST[r.status]))];
+ if(me.admin){
+  out.push(h('⚙️ الأدمن'));
+  for(const [kind,label] of [['claims','إثباتات'],['redeems','استبدالات'],['payments','اشتراكات']])
+   out.push(h(label),...s.queue[kind].map(x=>card(mu(x.text),btn('✅ قبول',()=>act('review',{kind,id:x.id,ok:true})),btn('❌ رفض',()=>act('review',{kind,id:x.id,ok:false})))));
+  const t=inp('عنوان المهمة'),d=inp('الوصف'),p=inp('النقاط','number'),r=inp('اسم الجائزة'),c=inp('الكلفة بالنقاط','number'),so=el('input',{type:'checkbox',style:'width:auto'});
+  out.push(card(h('مهمة جديدة'),t,d,p,btn('إضافة',()=>act('addTask',{title:t.value,descr:d.value,points:p.value}))),
+   card(h('جائزة جديدة'),r,c,el('label',{},so,' للمشتركين فقط'),btn('إضافة',()=>act('addReward',{title:r.value,cost:c.value,subs_only:so.checked}))));
+ }
+ out.push(btn('خروج',()=>act('logout')));
+ $m.replaceChildren(...out);
+}
+load();
+</script></body></html>
