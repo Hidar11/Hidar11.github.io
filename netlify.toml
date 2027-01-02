@@ -1,0 +1,10 @@
+[build]
+  base = "abeeha"
+  command = "node netlify/build.js"
+  publish = "public"
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/*"
+  to = "/.netlify/functions/app"
+  status = 200

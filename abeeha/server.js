@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY,uid INTEGER,text TEXT,li
 CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY,uid INTEGER,lid INTEGER,reason TEXT,details TEXT,status TEXT DEFAULT 'open',reply TEXT,created INTEGER);
 CREATE TABLE IF NOT EXISTS payments(id INTEGER PRIMARY KEY,uid INTEGER,lid INTEGER,service TEXT,amount INTEGER,status TEXT DEFAULT 'pending',ref TEXT UNIQUE,created INTEGER);
 CREATE TABLE IF NOT EXISTS views(lid INTEGER,viewer TEXT,day TEXT,PRIMARY KEY(lid,viewer,day));
+CREATE TABLE IF NOT EXISTS limits(k TEXT PRIMARY KEY,n INTEGER,ends INTEGER);
 CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v TEXT)`;
 const DEFAULTS={
  categories:['سيارات','موبايلات','إلكترونيات','عقارات','أثاث','ملابس','أجهزة منزلية','وظائف وخدمات','أخرى'],
@@ -53,6 +54,7 @@ const newPass=p=>{p=String(p??'');need(p.length>=8&&p.length<=100,'كلمة ال
 const buckets=new Map();
 const limit=(key,max,ms)=>{const now=Date.now();let b=buckets.get(key);if(!b||b.end<now)buckets.set(key,b={n:0,end:now+ms});need(++b.n<=max,'محاولات كثيرة، انتظر قليلاً')};
 setInterval(()=>{for(const [k,b] of buckets)if(b.end<Date.now())buckets.delete(k)},60000).unref();
+const guard=async(key,max,ms)=>{const now=Date.now();await run('INSERT INTO limits(k,n,ends) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN limits.ends<? THEN 1 ELSE limits.n+1 END,ends=CASE WHEN limits.ends<? THEN ? ELSE limits.ends END',key,now+ms,now,now,now+ms);need((await one('SELECT n FROM limits WHERE k=?',key)).n<=max,'محاولات كثيرة، انتظر قليلاً')};
 const notify=(uid,text,link='')=>run('INSERT INTO notes(uid,text,link,created) VALUES(?,?,?,?)',uid,text,link,Date.now());
 const CARD="SELECT l.id,l.uid,l.title,l.price,l.city,l.cond,l.cat,l.status,l.views,l.created,l.featured_until,(SELECT id FROM images i WHERE i.lid=l.id ORDER BY pos LIMIT 1) AS img FROM listings l";
 const LIFE=60*864e5;
@@ -67,18 +69,18 @@ const open={
    unread:me?{messages:(await one('SELECT COUNT(*) AS n FROM messages WHERE receiver=? AND seen=0',me.id)).n,notes:(await one('SELECT COUNT(*) AS n FROM notes WHERE uid=? AND seen=0',me.id)).n}:{messages:0,notes:0}};
  },
  async register(b,c){
-  limit('reg:'+c.ip,5,36e5);const phone=phoneOf(b.phone),name=str(b.name,2,40,'الاسم'),pass=newPass(b.password);
+  await guard('reg:'+c.ip,5,36e5);const phone=phoneOf(b.phone),name=str(b.name,2,40,'الاسم'),pass=newPass(b.password);
   need(!await one('SELECT 1 AS x FROM users WHERE phone=?',phone),'الرقم مسجل سابقاً');
   const recovery=crypto.randomBytes(6).toString('hex').toUpperCase();
   const {id}=await run('INSERT INTO users(name,phone,pass,recovery,city,created,seen) VALUES(?,?,?,?,?,?,?)',name,phone,hashPass(pass),sha(recovery),String(b.city||'').slice(0,30),Date.now(),Date.now());
   c.login=id;return {recovery};
  },
  async login(b,c){
-  const phone=phoneOf(b.phone);limit('in:'+phone,8,6e5);limit('ip:'+c.ip,30,6e5);
+  const phone=phoneOf(b.phone);await guard('in:'+phone,8,6e5);await guard('ip:'+c.ip,30,6e5);
   const u=await one('SELECT * FROM users WHERE phone=?',phone);need(u&&checkPass(String(b.password),u.pass),'الرقم أو كلمة السر خطأ');need(u.status==='active','الحساب موقوف');c.login=u.id;return {};
  },
  async recover(b,c){
-  const phone=phoneOf(b.phone);limit('rec:'+phone,5,36e5);limit('rec-ip:'+c.ip,15,36e5);const u=await one('SELECT * FROM users WHERE phone=?',phone);
+  const phone=phoneOf(b.phone);await guard('rec:'+phone,5,36e5);await guard('rec-ip:'+c.ip,15,36e5);const u=await one('SELECT * FROM users WHERE phone=?',phone);
   need(u&&u.recovery===sha(String(b.code).trim().toUpperCase()),'الرقم أو رمز الاسترجاع خطأ');
   const code=crypto.randomBytes(6).toString('hex').toUpperCase();
   await run('UPDATE users SET pass=?,recovery=? WHERE id=?',hashPass(newPass(b.password)),sha(code),u.id);await run('DELETE FROM sessions WHERE uid=?',u.id);return {recovery:code};
@@ -114,7 +116,7 @@ const user={
   const email=String(b.email||'').trim().slice(0,80);need(!email||/^\S+@\S+\.\S+$/.test(email),'البريد غير صحيح');
   await run('UPDATE users SET name=?,email=?,city=?,area=?,avatar=? WHERE id=?',str(b.name,2,40,'الاسم'),email,String(b.city||'').slice(0,30),String(b.area||'').slice(0,40),avatar,c.me.id);return {};
  },
- async password(b,c){limit('pw:'+c.me.id,5,36e5);need(checkPass(String(b.old),c.me.pass),'كلمة السر الحالية خطأ');await run('UPDATE users SET pass=? WHERE id=?',hashPass(newPass(b.password)),c.me.id);await run('DELETE FROM sessions WHERE uid=? AND token<>?',c.me.id,c.token);return {}},
+ async password(b,c){await guard('pw:'+c.me.id,5,36e5);need(checkPass(String(b.old),c.me.pass),'كلمة السر الحالية خطأ');await run('UPDATE users SET pass=? WHERE id=?',hashPass(newPass(b.password)),c.me.id);await run('DELETE FROM sessions WHERE uid=? AND token<>?',c.me.id,c.token);return {}},
  async upload(b,c){
   limit('up:'+c.me.id,60,36e5);const data=String(b.data||'');need(data.length<=400000&&/^[A-Za-z0-9+/]+={0,2}$/.test(data),'الصورة كبيرة أو غير صالحة');
   const h=Buffer.from(data.slice(0,8),'base64');need(h[0]===0xff&&h[1]===0xd8&&h[2]===0xff,'المسموح صور فقط');
@@ -215,7 +217,7 @@ const owner={
  async broadcast(b){await run('INSERT INTO notes(uid,text,link,created) SELECT id,?,\'\',? FROM users',str(b.text,2,300,'النص'),Date.now());return {}}
 };
 // ---------- الخادم ----------
-const APP=()=>fs.readFileSync(path.join(__dirname,'public/index.html'),'utf8');
+const APP=()=>globalThis.APP_HTML||fs.readFileSync(path.join(__dirname,'public/index.html'),'utf8');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const HEAD={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'same-origin'};
 async function handle(req,res){
@@ -259,4 +261,5 @@ async function init(){
  for(const s of SCHEMA.split(';'))await run(s);
  if(ADMIN_PHONE&&ADMIN_PASS&&!await one("SELECT 1 AS x FROM users WHERE role='admin'"))await run("INSERT INTO users(name,phone,pass,role,verified,created,seen) VALUES('المدير',?,?,'admin',1,?,?)",phoneOf(ADMIN_PHONE),hashPass(newPass(ADMIN_PASS)),Date.now(),Date.now());
 }
-init().then(()=>http.createServer((q,r)=>handle(q,r).catch(e=>{console.error(e);r.writeHead(500);r.end()})).listen(process.env.PORT||3000,()=>console.log('http://localhost:'+(process.env.PORT||3000)))).catch(e=>{console.error(e);process.exit(1)});
+module.exports={handle,init};
+if(require.main===module)init().then(()=>http.createServer((q,r)=>handle(q,r).catch(e=>{console.error(e);r.writeHead(500);r.end()})).listen(process.env.PORT||3000,()=>console.log('http://localhost:'+(process.env.PORT||3000)))).catch(e=>{console.error(e);process.exit(1)});
