@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: abeeha
+    runtime: node
+    plan: free
+    rootDir: abeeha
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: TURSO_URL
+        sync: false
+      - key: TURSO_TOKEN
+        sync: false
+      - key: ADMIN_PHONE
+        sync: false
+      - key: ADMIN_PASS
+        sync: false

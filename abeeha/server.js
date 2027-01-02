@@ -36,7 +36,7 @@ const DEFAULTS={
  categories:['سيارات','موبايلات','إلكترونيات','عقارات','أثاث','ملابس','أجهزة منزلية','وظائف وخدمات','أخرى'],
  cities:['بغداد','البصرة','نينوى','أربيل','النجف','كربلاء','كركوك','بابل','ذي قار','ديالى','الأنبار','السليمانية','دهوك','واسط','ميسان','المثنى','القادسية','صلاح الدين'],
  services:{featured:{name:'إعلان مميز',price:5000,days:7},home:{name:'إبراز بالرئيسية',price:10000,days:3},bump:{name:'رفع للأعلى',price:2000,days:0}},
- payinfo:'',banned:['سلاح','مسدس','بندقية','عتاد','ذخيرة','مخدر','حشيش','كبتاجون','جواز سفر','هوية مزورة','عملة مزورة']
+ payinfo:'',areas:{},banned:['سلاح','مسدس','بندقية','عتاد','ذخيرة','مخدر','حشيش','كبتاجون','جواز سفر','هوية مزورة','عملة مزورة']
 };
 const config=async()=>{const c={...DEFAULTS};for(const r of await all('SELECT * FROM settings'))c[r.k]=JSON.parse(r.v);return c};
 // ---------- أدوات ----------
@@ -208,7 +208,8 @@ const owner={
  async settings(b){
   const list=v=>{v=String(v).split(/[\n،,]/).map(x=>x.trim()).filter(Boolean);need(v.length&&v.length<=100,'قائمة غير صالحة');return v};
   const cfg=await config();for(const k in cfg.services){cfg.services[k].price=num(b.prices?.[k],'السعر')}
-  for(const [k,v] of Object.entries({categories:list(b.categories),cities:list(b.cities),banned:list(b.banned),services:cfg.services,payinfo:String(b.payinfo||'').slice(0,200)}))await run('INSERT INTO settings VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v',k,JSON.stringify(v));
+  const areas={};for(const line of String(b.areas||'').slice(0,20000).split('\n')){const i=line.indexOf(':');if(i<0)continue;const names=line.slice(i+1).split(/[,،]/).map(x=>x.trim().slice(0,40)).filter(Boolean).slice(0,100);if(names.length)areas[line.slice(0,i).trim()]=names}
+ for(const [k,v] of Object.entries({areas,categories:list(b.categories),cities:list(b.cities),banned:list(b.banned),services:cfg.services,payinfo:String(b.payinfo||'').slice(0,200)}))await run('INSERT INTO settings VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v',k,JSON.stringify(v));
   return {};
  },
  async broadcast(b){await run('INSERT INTO notes(uid,text,link,created) SELECT id,?,\'\',? FROM users',str(b.text,2,300,'النص'),Date.now());return {}}
@@ -229,8 +230,10 @@ async function handle(req,res){
   if(url.pathname==='/sitemap.xml'){const base=(secure?'https://':'http://')+req.headers.host;return send(200,'application/xml','<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+(await all("SELECT id FROM listings WHERE status='active' ORDER BY id DESC LIMIT 5000")).map(l=>`<url><loc>${esc(base)}/ad/${l.id}</loc></url>`).join('')+'</urlset>')}
   const ad=/^\/ad\/(\d+)$/.exec(url.pathname);
   if(ad){const l=await one("SELECT id,title,descr,price,(SELECT id FROM images i WHERE i.lid=listings.id ORDER BY pos LIMIT 1) AS img FROM listings WHERE id=? AND status='active'",+ad[1]);
-   const meta=l?`<title>${esc(l.title)} — أبيعها</title><meta name="description" content="${esc((l.price+' د.ع — '+l.descr).slice(0,160))}"><meta property="og:title" content="${esc(l.title)}">${l.img?`<meta property="og:image" content="${secure?'https':'http'}://${esc(req.headers.host)}/img/${l.img}">`:''}`:'<title>أبيعها</title><meta name="robots" content="noindex">';
+   const meta=l?`<title>${esc(l.title)} — أبيعها</title><meta name="description" content="${esc((l.price+' د.ع — '+l.descr).slice(0,160))}"><meta property="og:title" content="${esc(l.title)}"><script type="application/ld+json">${JSON.stringify({'@context':'https://schema.org','@type':'Product',name:l.title,description:l.descr||l.title,...(l.img?{image:(secure?'https':'http')+'://'+req.headers.host+'/img/'+l.img}:{}),offers:{'@type':'Offer',price:l.price,priceCurrency:'IQD',availability:'https://schema.org/InStock',itemCondition:'https://schema.org/'+(l.cond==='جديد'?'NewCondition':'UsedCondition')}}).replace(/</g,'\\u003c')}</script>${l.img?`<meta property="og:image" content="${secure?'https':'http'}://${esc(req.headers.host)}/img/${l.img}">`:''}`:'<title>أبيعها</title><meta name="robots" content="noindex">';
    return send(l?200:404,'text/html; charset=utf-8',APP().replace(/<title>.*?<\/title>/,()=>meta))}
+  const file={'/icon.png':'image/png','/manifest.json':'application/manifest+json'};
+  if(Object.hasOwn(file,url.pathname))return send(200,file[url.pathname],fs.readFileSync(path.join(__dirname,'public',url.pathname.slice(1))));
   return url.pathname==='/'?send(200,'text/html; charset=utf-8',APP()):send(404,'text/plain','404');
  }
  const name=url.pathname.slice(5);
