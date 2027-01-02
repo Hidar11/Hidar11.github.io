@@ -22,11 +22,14 @@ nav{position:fixed;bottom:0;left:0;right:0;background:var(--sf);border-top:1px s
 .spin{width:34px;height:34px;border:4px solid var(--ln);border-top-color:var(--ac);border-radius:50%;margin:40px auto;animation:s .8s linear infinite}@keyframes s{to{transform:rotate(360deg)}}
 #toast{position:fixed;top:70px;left:14px;right:14px;max-width:500px;margin:auto;background:#0f241d;color:#fff;padding:10px 14px;border-radius:12px;text-align:center;z-index:9}#toast:empty{display:none}
 label.ck{display:flex;gap:8px;align-items:center;margin-bottom:10px}label.ck input{width:auto;margin:0}
+/* مكان لعلامة Netlify أسفل الشريط حتى لا تغطي الأزرار */
+.badge nav{padding-bottom:calc(62px + env(safe-area-inset-bottom))}.badge main{padding-bottom:170px}
 </style></head><body>
 <header><a href="/#">أبيعها</a><button class="pri" id="add">+ أضف إعلانك</button></header>
 <main id="m"></main><nav id="nav"></nav><div id="toast" role="status"></div>
 <script>
 const $=s=>document.querySelector(s),$m=$('#m');
+if(location.hostname.endsWith('.netlify.app'))document.body.classList.add('badge');
 const el=(t,p={},...c)=>{const e=Object.assign(document.createElement(t),p);e.append(...c.filter(x=>x!=null&&x!==false));return e};
 const div=(c,...k)=>el('div',{className:c},...k),mu=t=>div('mu',t),h2=t=>el('h2',{textContent:t}),a=(href,c,...k)=>el('a',{href,className:c},...k);
 let ME=null,CFG,UN={messages:0,notes:0},seq=0,timer,poll;
